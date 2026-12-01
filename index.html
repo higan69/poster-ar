@@ -24,7 +24,7 @@
   }
   #scan-guide img { width: 34vw; max-width: 170px; border-radius: 4px; display: block; margin: 0 auto 10px; }
   #scan-guide p { margin: 0; font-size: 15px; line-height: 1.6; }
-  #posterVideo { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0.01; z-index: -1; pointer-events: none; }
+  #posterVideo { position: fixed; right: 8px; bottom: 8px; width: 96px; height: auto; opacity: 1; z-index: 40; border: 1px solid rgba(255,255,255,.6); border-radius: 6px; pointer-events: none; }
   #play-btn {
     position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%);
     z-index: 40; display: none;
@@ -56,7 +56,7 @@
 <body>
 
 <div id="container"></div>
-<div id="hint">ポスターAR 試作</div>
+<div id="hint">ポスターAR 試作<br><span style="font-size:11px;opacity:.85">赤い四角＝描画の確認／緑の四角＝追従の確認／右下＝動画</span></div>
 
 <div id="scan-guide">
   <div class="frame">
@@ -112,6 +112,23 @@ var geometry = new THREE.PlaneGeometry(1, 1.4165);
 var material = new THREE.MeshBasicMaterial({ map: texture });
 var plane = new THREE.Mesh(geometry, material);
 anchor.group.add(plane);
+
+// --- diagnostic test planes (v5) ---
+var greenPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.34, 0.34),
+  new THREE.MeshBasicMaterial({ color: 0x00ff00 })
+);
+greenPlane.position.z = 0.02;
+anchor.group.add(greenPlane);
+
+mindarThree.scene.add(mindarThree.camera);
+var redPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.16, 0.16),
+  new THREE.MeshBasicMaterial({ color: 0xff0000 })
+);
+redPlane.position.set(0.62, -0.85, -1.5);
+mindarThree.camera.add(redPlane);
+
 
 var targetState = '探索中';
 anchor.onTargetFound = function () {
