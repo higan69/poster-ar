@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ポスターAR エディタ（簡易版）</title>
+<style>
+  :root { --ink:#22242a; --sub:#6a6f78; --line:#d9dce1; --accent:#2e4a73; --accent2:#e60012; --bg:#f4f5f7; --card:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 20px; }
+  header h1 { margin:0; font-size:19px; letter-spacing:.02em; }
+  header p { margin:4px 0 0; font-size:12.5px; color:var(--sub); }
+  main { max-width: 880px; margin: 0 auto; padding: 18px 16px 60px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
+  section h2 { margin:0 0 4px; font-size:15.5px; }
+  section h2 .no { display:inline-block; background:var(--accent); color:#fff; border-radius:6px; min-width:22px; text-align:center; padding:1px 0; margin-right:8px; font-size:13px; }
+  section .desc { margin:0 0 12px; font-size:12.5px; color:var(--sub); line-height:1.6; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:16px; text-align:center; color:var(--sub); font-size:13px; cursor:pointer; transition:border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color:var(--accent); background:#eef2f8; }
+  .drop input { display:none; }
+  .drop .fname { color:var(--ink); font-weight:600; word-break:break-all; }
+  .thumbs { display:flex; gap:14px; align-items:flex-start; margin-top:12px; flex-wrap:wrap; }
+  .thumbs img, .thumbs video { max-width:220px; max-height:220px; border:1px solid var(--line); border-radius:8px; background:#000; }
+  .meta { font-size:12px; color:var(--sub); line-height:1.7; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tabs button { border:1px solid var(--line); background:#fff; border-radius:999px; padding:7px 16px; font-size:13.5px; cursor:pointer; }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .ctl { display:grid; grid-template-columns: 86px 1fr 64px; align-items:center; gap:10px; margin:7px 0; font-size:13px; }
+  .ctl input[type=range] { width:100%; accent-color:var(--accent); }
+  .ctl .val { text-align:right; font-variant-numeric:tabular-nums; color:var(--sub); }
+  .ctlgroup { font-size:12px; color:var(--sub); margin:14px 0 2px; letter-spacing:.06em; }
+  #pvWrap { position:relative; width:min(420px, 100%); margin:14px auto 4px; background:#111; border-radius:8px; }
+  #pvTarget { display:block; width:100%; }
+  #pvObj { position:absolute; transform-origin:center center; pointer-events:none; }
+  #pvObj img, #pvObj video { display:block; width:100%; height:auto; }
+  #pvObj .glbbox { border:2px solid #ffb340; color:#ffb340; background:rgba(255,179,64,.12); display:flex; align-items:center; justify-content:center; font-size:12px; width:100%; aspect-ratio: 4/3; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button.act { border:none; border-radius:9px; padding:11px 22px; font-size:14.5px; cursor:pointer; background:var(--accent); color:#fff; }
+  button.act:disabled { opacity:.45; cursor:default; }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  button.danger { background:var(--accent2); }
+  #progWrap { display:none; margin-top:12px; }
+  #progBarOuter { height:10px; background:#e7eaee; border-radius:99px; overflow:hidden; }
+  #progBar { height:100%; width:0%; background:var(--accent); transition:width .2s; }
+  #progTxt { font-size:12px; color:var(--sub); margin-top:5px; }
+  #status { font-size:13px; margin-top:10px; line-height:1.6; }
+  #status.ok { color:#177245; } #status.ng { color:#c00; }
+  select { font-size:13.5px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .note { font-size:12px; color:var(--sub); line-height:1.7; }
+  #testOverlay { position:fixed; inset:0; z-index:100; background:#000; display:none; }
+  #testOverlay iframe { width:100%; height:100%; border:0; display:block; }
+  #testClose { position:fixed; right:12px; top:12px; z-index:101; display:none; border:none; border-radius:999px; padding:10px 18px; font-size:14px; background:rgba(20,20,20,.85); color:#fff; cursor:pointer; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<header>
+  <h1>ポスターAR エディタ（簡易版）</h1>
+  <p>認識させる印刷物の画像と、重ねて表示する動画・画像・3Dモデルを選んで、位置・サイズ・向きを決めるだけ。あとは「的」を作ってテスト／書き出しができます。</p>
+</header>
+
+<main>
+
+<section>
+  <h2><span class="no">1</span>認識用画像</h2>
+  <p class="desc">ポスターやチラシなど、カメラで認識させる印刷物の画像です。文字や絵柄のはっきりした、コントラストのある画像が認識されやすいです。</p>
+  <label class="drop" id="targetDrop">
+    <input type="file" id="targetFile" accept="image/*">
+    <span id="targetDropTxt">クリックして画像を選ぶ（またはドロップ）</span>
+  </label>
+  <div class="thumbs" id="targetThumbs" style="display:none">
+    <img id="targetImg" alt="認識用画像">
+    <div class="meta" id="targetMeta"></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">2</span>表示オブジェクト</h2>
+  <p class="desc">認識したときに、印刷物の上に重ねて表示するものです。</p>
+  <div class="tabs" id="objTabs">
+    <button data-type="video" class="on">動画</button>
+    <button data-type="image">画像</button>
+    <button data-type="model">3Dモデル（GLB）</button>
+  </div>
+  <label class="drop" id="objDrop">
+    <input type="file" id="objFile" accept="video/*">
+    <span id="objDropTxt">クリックして動画を選ぶ（またはドロップ）</span>
+  </label>
+  <div class="thumbs" id="objThumbs" style="display:none">
+    <video id="objVideo" muted loop playsinline controls style="display:none"></video>
+    <img id="objImg" alt="表示画像" style="display:none">
+    <div class="meta" id="objMeta"></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">3</span>位置・サイズ・向き</h2>
+  <p class="desc">下のプレビューで見ながら調整します。位置と大きさの単位は「認識用画像の幅＝1」です。傾き（前後・左右）はプレビューでは分からないので、ARテストで確認してください。</p>
+
+  <div class="ctlgroup">位置</div>
+  <div class="ctl"><span>左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
+  <div class="ctl"><span>上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><span class="val" id="posYVal">0.00</span></div>
+  <div class="ctl"><span>手前へ</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
+
+  <div class="ctlgroup">サイズ</div>
+  <div class="ctl"><span>大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><span class="val" id="sizeVal">1.00</span></div>
+
+  <div class="ctlgroup">向き（度）</div>
+  <div class="ctl"><span>前後の傾き</span><input type="range" id="rotX" min="-180" max="180" step="1" value="0"><span class="val" id="rotXVal">0°</span></div>
+  <div class="ctl"><span>左右の振り</span><input type="range" id="rotY" min="-180" max="180" step="1" value="0"><span class="val" id="rotYVal">0°</span></div>
+  <div class="ctl"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><span class="val" id="rotZVal">0°</span></div>
+
+  <div class="ctlgroup">追従の安定さ</div>
+  <div class="row">
+    <select id="stability">
+      <option value="stable" selected>安定重視（ゆっくり・ブレにくい）</option>
+      <option value="normal">標準</option>
+      <option value="fast">反応重視（速い・ブレやすい）</option>
+    </select>
+  </div>
+
+  <div id="pvWrap" style="display:none">
+    <img id="pvTarget" alt="">
+    <div id="pvObj"></div>
+  </div>
+  <p class="note" id="pvNote" style="display:none">プレビューは位置・大きさ・面の回転だけの目安です。</p>
+</section>
+
+<section>
+  <h2><span class="no">4</span>的の作成・テスト・書き出し</h2>
+  <p class="desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
+  <div class="row">
+    <button class="act" id="testBtn" disabled>ARテスト</button>
+    <button class="act ghost" id="exportBtn" disabled>書き出す（ZIP）</button>
+  </div>
+  <div id="progWrap">
+    <div id="progBarOuter"><div id="progBar"></div></div>
+    <div id="progTxt">的を作成しています…</div>
+  </div>
+  <div id="status"></div>
+  <p class="note">書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。</p>
+</section>
+
+</main>
+
+<div id="testOverlay"><iframe id="testFrame" allow="camera; autoplay; fullscreen"></iframe></div>
+<button id="testClose">テストを終わる</button>
+
+<script type="module">
+const $ = (s) => document.querySelector(s);
+
+const S = {
+  targetFile: null, targetURL: null, targetW: 0, targetH: 0,
+  objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0,
+  mindBlob: null, mindFor: null, compiling: false
+};
+
+const PRESETS = {
+  stable: { filterMinCF: 0.0005, filterBeta: 0.005, missTolerance: 25, warmupTolerance: 5 },
+  normal: { filterMinCF: 0.001,  filterBeta: 0.01,  missTolerance: 20, warmupTolerance: 5 },
+  fast:   { filterMinCF: 0.01,   filterBeta: 0.1,   missTolerance: 10, warmupTolerance: 3 }
+};
+
+function settings() {
+  return {
+    posX: parseFloat($('#posX').value), posY: parseFloat($('#posY').value), posZ: parseFloat($('#posZ').value),
+    size: parseFloat($('#size').value),
+    rotX: parseFloat($('#rotX').value), rotY: parseFloat($('#rotY').value), rotZ: parseFloat($('#rotZ').value),
+    preset: PRESETS[$('#stability').value],
+    objW: S.objW, objH: S.objH
+  };
+}
+
+function setStatus(msg, cls) {
+  const el = $('#status');
+  el.textContent = msg;
+  el.className = cls || '';
+}
+
+function refreshButtons() {
+  const ok = !!(S.targetFile && S.objFile) && !S.compiling;
+  $('#testBtn').disabled = !ok;
+  $('#exportBtn').disabled = !ok;
+}
+
+/* ---------- file picking ---------- */
+function wireDrop(dropEl, inputEl, onFile) {
+  inputEl.addEventListener('change', () => { if (inputEl.files[0]) onFile(inputEl.files[0]); });
+  dropEl.addEventListener('dragover', (e) => { e.preventDefault(); dropEl.classList.add('over'); });
+  dropEl.addEventListener('dragleave', () => dropEl.classList.remove('over'));
+  dropEl.addEventListener('drop', (e) => {
+    e.preventDefault(); dropEl.classList.remove('over');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) onFile(f);
+  });
+}
+
+function loadImg(url) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+async function onTargetFile(f) {
+  if (S.targetURL) URL.revokeObjectURL(S.targetURL);
+  S.targetFile = f;
+  S.targetURL = URL.createObjectURL(f);
+  S.mindBlob = null; S.mindFor = null;
+  $('#targetDropTxt').innerHTML = '選択中：<span class="fname"></span>';
+  $('#targetDropTxt .fname').textContent = f.name;
+  const img = await loadImg(S.targetURL);
+  S.targetW = img.naturalWidth; S.targetH = img.naturalHeight;
+  $('#targetImg').src = S.targetURL;
+  $('#pvTarget').src = S.targetURL;
+  $('#targetMeta').textContent = '大きさ： ' + S.targetW + ' × ' + S.targetH + ' px';
+  $('#targetThumbs').style.display = 'flex';
+  updatePreview();
+  refreshButtons();
+}
+
+async function onObjFile(f) {
+  if (S.objURL) URL.revokeObjectURL(S.objURL);
+  S.objFile = f;
+  S.objURL = URL.createObjectURL(f);
+  $('#objDropTxt').innerHTML = '選択中：<span class="fname"></span>';
+  $('#objDropTxt .fname').textContent = f.name;
+  const v = $('#objVideo'), im = $('#objImg');
+  v.style.display = 'none'; im.style.display = 'none';
+  S.objW = 0; S.objH = 0;
+  if (S.objType === 'video') {
+    v.src = S.objURL;
+    await new Promise((res) => { v.onloadedmetadata = res; });
+    S.objW = v.videoWidth; S.objH = v.videoHeight;
+    v.style.display = 'block';
+    v.play().catch(() => {});
+    $('#objMeta').textContent = '動画： ' + S.objW + ' × ' + S.objH + ' px';
+  } else if (S.objType === 'image') {
+    const img = await loadImg(S.objURL);
+    S.objW = img.naturalWidth; S.objH = img.naturalHeight;
+    im.src = S.objURL;
+    im.style.display = 'block';
+    $('#objMeta').textContent = '画像： ' + S.objW + ' × ' + S.objH + ' px';
+  } else {
+    $('#objMeta').textContent = '3Dモデル（GLB）： ' + Math.round(f.size / 1024) + ' KB';
+  }
+  $('#objThumbs').style.display = 'flex';
+  updatePreview();
+  refreshButtons();
+}
+
+wireDrop($('#targetDrop'), $('#targetFile'), onTargetFile);
+wireDrop($('#objDrop'), $('#objFile'), onObjFile);
+
+/* ---------- object type tabs ---------- */
+const ACCEPT = { video: 'video/*', image: 'image/*', model: '.glb,model/gltf-binary' };
+const DROP_TXT = {
+  video: 'クリックして動画を選ぶ（またはドロップ）',
+  image: 'クリックして画像を選ぶ（またはドロップ）',
+  model: 'クリックしてGLBファイルを選ぶ（またはドロップ）'
+};
+$('#objTabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-type]');
+  if (!btn) return;
+  document.querySelectorAll('#objTabs button').forEach((b) => b.classList.toggle('on', b === btn));
+  S.objType = btn.dataset.type;
+  S.objFile = null; S.objURL = null; S.objW = 0; S.objH = 0;
+  $('#objFile').accept = ACCEPT[S.objType];
+  $('#objFile').value = '';
+  $('#objDropTxt').textContent = DROP_TXT[S.objType];
+  $('#objThumbs').style.display = 'none';
+  updatePreview();
+  refreshButtons();
+});
+
+/* ---------- sliders + 2D preview ---------- */
+const SLIDERS = ['posX', 'posY', 'posZ', 'size', 'rotX', 'rotY', 'rotZ'];
+SLIDERS.forEach((id) => {
+  $('#' + id).addEventListener('input', () => {
+    const v = parseFloat($('#' + id).value);
+    $('#' + id + 'Val').textContent = (id === 'size' || id.startsWith('pos')) ? v.toFixed(2) : (v + '°');
+    updatePreview();
+  });
+});
+$('#stability').addEventListener('change', updatePreview);
+
+function updatePreview() {
+  const wrap = $('#pvWrap'), obj = $('#pvObj');
+  if (!S.targetURL) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  $('#pvNote').style.display = 'block';
+  const aspect = S.targetH / S.targetW; // height per width of the target
+  const st = settings();
+  const pvKey = (S.objURL || '') + '|' + S.objType;
+  if (obj.dataset.key !== pvKey) {
+    obj.dataset.key = pvKey;
+    obj.innerHTML = '';
+    if (S.objFile && S.objType === 'video') {
+      const v = document.createElement('video');
+      v.src = S.objURL; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
+      obj.appendChild(v);
+    } else if (S.objFile && S.objType === 'image') {
+      const im = document.createElement('img');
+      im.src = S.objURL;
+      obj.appendChild(im);
+    } else if (S.objFile && S.objType === 'model') {
+      const d = document.createElement('div');
+      d.className = 'glbbox'; d.textContent = '3Dモデル';
+      obj.appendChild(d);
+    }
+  }
+  obj.style.width = (st.size * 100) + '%';
+  obj.style.left = ((0.5 + st.posX) * 100) + '%';
+  obj.style.top = ((0.5 - st.posY / aspect) * 100) + '%';
+  obj.style.transform = 'translate(-50%, -50%) rotate(' + st.rotZ + 'deg)';
+  obj.style.display = S.objFile ? 'block' : 'none';
+}
+
+/* ---------- compile the .mind target (cached) ---------- */
+let compilerLoading = null;
+function loadCompiler() {
+  if (window.MINDAR && window.MINDAR.IMAGE && window.MINDAR.IMAGE.Compiler) return Promise.resolve();
+  if (!compilerLoading) {
+    compilerLoading = import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js');
+  }
+  return compilerLoading.then(() => {
+    if (!(window.MINDAR && window.MINDAR.IMAGE && window.MINDAR.IMAGE.Compiler)) {
+      throw new Error('compiler not available');
+    }
+  });
+}
+
+async function ensureMind() {
+  if (S.mindBlob && S.mindFor === S.targetFile) return S.mindBlob;
+  S.compiling = true; refreshButtons();
+  $('#progWrap').style.display = 'block';
+  $('#progBar').style.width = '0%';
+  $('#progTxt').textContent = '的を作成しています…（画像が大きいと時間がかかります）';
+  setStatus('');
+  try {
+    await loadCompiler();
+    const img = await loadImg(S.targetURL);
+    const compiler = new window.MINDAR.IMAGE.Compiler();
+    await compiler.compileImageTargets([img], (p) => {
+      $('#progBar').style.width = Math.min(100, Math.round(p)) + '%';
+      $('#progTxt').textContent = '的を作成しています… ' + Math.round(p) + '%';
+    });
+    const data = compiler.exportData();
+    S.mindBlob = new Blob([data], { type: 'application/octet-stream' });
+    S.mindFor = S.targetFile;
+    $('#progTxt').textContent = '的ができました（' + Math.round(S.mindBlob.size / 1024) + ' KB）';
+    return S.mindBlob;
+  } finally {
+    S.compiling = false; refreshButtons();
+  }
+}
+
+/* ---------- standalone viewer generation (used for both test and export) ---------- */
+function buildViewer(mindURL, objURL, targetURL) {
+  const st = settings();
+  const cfg = JSON.stringify({
+    posX: st.posX, posY: st.posY, posZ: st.posZ, size: st.size,
+    rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, objW: st.objW, objH: st.objH
+  });
+  const p = st.preset;
+  return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
+'<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">\n' +
+'<title>ポスターAR</title>\n<style>\n' +
+'  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family:sans-serif; }\n' +
+'  #container { position:fixed; inset:0; overflow:hidden; }\n' +
+'  #container video, #container canvas { display:block; }\n' +
+'  #hint { position:fixed; top:10px; left:0; right:0; z-index:30; color:#fff; text-align:center; font-size:12px; opacity:.8; pointer-events:none; text-shadow:0 1px 3px rgba(0,0,0,.8); }\n' +
+'  #scan-guide { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; flex-direction:column; pointer-events:none; color:#fff; text-align:center; }\n' +
+'  #scan-guide .frame { border:2px solid rgba(255,255,255,.85); border-radius:10px; padding:14px 18px; background:rgba(0,0,0,.45); max-width:78vw; }\n' +
+'  #scan-guide img { width:34vw; max-width:170px; border-radius:4px; display:block; margin:0 auto 10px; }\n' +
+'  #scan-guide p { margin:0; font-size:15px; line-height:1.6; }\n' +
+'  #posterVideo { position:fixed; right:0; bottom:0; width:2px; height:2px; opacity:0.01; z-index:1; pointer-events:none; }\n' +
+'  #play-btn { position:fixed; left:50%; bottom:9%; transform:translateX(-50%); z-index:40; display:none; font-size:16px; padding:12px 26px; border:none; border-radius:999px; background:#e60012; color:#fff; }\n' +
+'  #err { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; color:#fff; text-align:center; background:rgba(0,0,0,.7); font-size:15px; line-height:1.6; padding:20px; }\n' +
+'</style>\n' +
+'<script type="importmap">\n{ "imports": {\n' +
+'  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",\n' +
+'  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",\n' +
+'  "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"\n} }\n<\/script>\n</head>\n<body>\n' +
+'<div id="container"></div>\n' +
+'<div id="hint">印刷物にカメラを向けてください</div>\n' +
+'<div id="scan-guide"><div class="frame"><img src="' + targetURL + '" alt=""><p>この印刷物全体が映るように<br>カメラを向けてください</p></div></div>\n' +
+'<div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>\n' +
+'<button id="play-btn">▶ タップで開始</button>\n' +
+(S.objType === 'video' ? '<video id="posterVideo" src="' + objURL + '" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>\n' : '') +
+'<script type="module">\n' +
+"import * as THREE from 'three';\n" +
+"import { MindARThree } from 'mindar-image-three';\n" +
+"import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\n" +
+'var SETTINGS = ' + cfg + ';\n' +
+"var OBJ_TYPE = '" + S.objType + "';\n" +
+"var guide = document.querySelector('#scan-guide');\n" +
+"var playBtn = document.querySelector('#play-btn');\n" +
+"var errBox = document.querySelector('#err');\n" +
+"var video = document.querySelector('#posterVideo');\n" +
+'function tryPlayPoster() { if (!video) return; var p = video.play(); if (p !== undefined) { p.then(function () { if (!camStuck) playBtn.style.display = "none"; }).catch(function () {}); } }\n' +
+'var mindarThree = new MindARThree({\n' +
+"  container: document.querySelector('#container'),\n" +
+"  imageTargetSrc: '" + mindURL + "',\n" +
+'  filterMinCF: ' + p.filterMinCF + ', filterBeta: ' + p.filterBeta + ',\n' +
+'  missTolerance: ' + p.missTolerance + ', warmupTolerance: ' + p.warmupTolerance + ',\n' +
+"  uiLoading: 'no', uiScanning: 'no', uiError: 'no'\n});\n" +
+'var renderer = mindarThree.renderer;\nvar scene = mindarThree.scene;\nvar camera = mindarThree.camera;\n' +
+'scene.add(new THREE.AmbientLight(0xffffff, 1.4));\n' +
+'var dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(1, 2, 3); scene.add(dl);\n' +
+'var anchor = mindarThree.addAnchor(0);\n' +
+'var holder = new THREE.Group();\n' +
+'holder.position.set(SETTINGS.posX, SETTINGS.posY, SETTINGS.posZ);\n' +
+'holder.rotation.set(THREE.MathUtils.degToRad(SETTINGS.rotX), THREE.MathUtils.degToRad(SETTINGS.rotY), THREE.MathUtils.degToRad(SETTINGS.rotZ));\n' +
+'anchor.group.add(holder);\n' +
+'if (OBJ_TYPE === "video" || OBJ_TYPE === "image") {\n' +
+'  var tex;\n' +
+'  if (OBJ_TYPE === "video") { tex = new THREE.VideoTexture(video); }\n' +
+"  else { tex = new THREE.TextureLoader().load('" + objURL + "'); }\n" +
+'  tex.colorSpace = THREE.SRGBColorSpace;\n' +
+'  var aspect = (SETTINGS.objW > 0 && SETTINGS.objH > 0) ? SETTINGS.objH / SETTINGS.objW : 1;\n' +
+'  var mesh = new THREE.Mesh(new THREE.PlaneGeometry(SETTINGS.size, SETTINGS.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: OBJ_TYPE === "image" }));\n' +
+'  holder.add(mesh);\n' +
+'} else if (OBJ_TYPE === "model") {\n' +
+"  new GLTFLoader().load('" + objURL + "', function (gltf) {\n" +
+'    var obj = gltf.scene;\n' +
+'    var box = new THREE.Box3().setFromObject(obj);\n' +
+'    var sizeV = box.getSize(new THREE.Vector3());\n' +
+'    var center = box.getCenter(new THREE.Vector3());\n' +
+'    var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;\n' +
+'    obj.position.set(-center.x, -center.y, -box.min.z);\n' +
+'    var inner = new THREE.Group();\n' +
+'    inner.add(obj);\n' +
+'    inner.scale.setScalar(SETTINGS.size / maxDim);\n' +
+'    holder.add(inner);\n' +
+'  });\n' +
+'}\n' +
+'anchor.onTargetFound = function () { guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (video && video.paused) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };\n' +
+'anchor.onTargetLost = function () { guide.style.display = "flex"; if (video) video.pause(); };\n' +
+'var camStuck = false;\nvar camChecks = 0;\n' +
+'function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }\n' +
+'var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);\n' +
+'playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });\n' +
+'mindarThree.start().then(function () { nudgeCamera(); renderer.setAnimationLoop(function () { renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
+'<\/script>\n</body>\n</html>';
+}
+
+/* ---------- AR test (in-page) ---------- */
+let testMindURL = null;
+$('#testBtn').addEventListener('click', async () => {
+  try {
+    setStatus('的を作成しています…');
+    const mind = await ensureMind();
+    if (testMindURL) URL.revokeObjectURL(testMindURL);
+    testMindURL = URL.createObjectURL(mind);
+    $('#testFrame').srcdoc = buildViewer(testMindURL, S.objURL, S.targetURL);
+    $('#testOverlay').style.display = 'block';
+    $('#testClose').style.display = 'block';
+    setStatus('');
+  } catch (e) {
+    setStatus('的の作成に失敗しました。別の画像で試してください。', 'ng');
+    $('#progWrap').style.display = 'none';
+  }
+});
+$('#testClose').addEventListener('click', () => {
+  $('#testFrame').srcdoc = '';
+  $('#testOverlay').style.display = 'none';
+  $('#testClose').style.display = 'none';
+});
+
+/* ---------- export ZIP ---------- */
+function extOf(f) {
+  const m = /\.([A-Za-z0-9]+)$/.exec(f.name);
+  return m ? m[1].toLowerCase() : 'dat';
+}
+$('#exportBtn').addEventListener('click', async () => {
+  try {
+    const mind = await ensureMind();
+    const targetName = 'target.' + extOf(S.targetFile);
+    const objName = S.objType === 'model' ? 'model.glb' : 'overlay.' + extOf(S.objFile);
+    const zip = new JSZip();
+    zip.file('index.html', buildViewer('./targets.mind', './' + objName, './' + targetName));
+    zip.file('targets.mind', mind);
+    zip.file(targetName, S.targetFile);
+    zip.file(objName, S.objFile);
+    zip.file('README.txt',
+      'ポスターAR 書き出しファイル\n\n' +
+      'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
+      'index.html をスマホのブラウザで開き、印刷物にカメラを向けると表示が出ます。\n' +
+      'ファイル名は変えないでください。\n');
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'poster-ar.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setStatus('書き出しました。ZIPの中身をすべて公開場所に置けば使えます。', 'ok');
+  } catch (e) {
+    setStatus('書き出しに失敗しました。', 'ng');
+    $('#progWrap').style.display = 'none';
+  }
+});
+
+refreshButtons();
+</script>
+
+</body>
+</html>
