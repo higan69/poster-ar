@@ -312,6 +312,7 @@ function updatePreview() {
   if (obj.dataset.key !== pvKey) {
     obj.dataset.key = pvKey;
     obj.innerHTML = '';
+    if (pvModel) { pvModel.renderer.dispose(); pvModel = null; }
     if (S.objFile && S.objType === 'video') {
       const v = document.createElement('video');
       v.src = S.objURL; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
@@ -338,13 +339,25 @@ function updatePreview() {
   obj.style.width = (st.size * 100) + '%';
   obj.style.left = ((0.5 + st.posX) * 100) + '%';
   obj.style.top = ((0.5 - st.posY / aspect) * 100) + '%';
-  obj.style.transform = 'translate(-50%, -50%) translateZ(' + (st.posZ * stageW).toFixed(1) + 'px)' +
-    ' rotateX(' + (-st.rotX) + 'deg) rotateY(' + st.rotY + 'deg) rotateZ(' + (-st.rotZ) + 'deg)';
+  if (S.objType === 'model') {
+    obj.style.transform = 'translate(-50%, -50%) translateZ(' + (st.posZ * stageW).toFixed(1) + 'px)';
+    applyModelAngles();
+  } else {
+    obj.style.transform = 'translate(-50%, -50%) translateZ(' + (st.posZ * stageW).toFixed(1) + 'px)' +
+      ' rotateX(' + (-st.rotX) + 'deg) rotateY(' + st.rotY + 'deg) rotateZ(' + (-st.rotZ) + 'deg)';
+  }
   obj.style.display = S.objFile ? 'block' : 'none';
 }
 
-/* ---------- GLB preview: render the actual model into the preview ---------- */
-let pvRenderer = null;
+/* ---------- GLB preview: render the actual model, re-rendered when angles change ---------- */
+let pvModel = null; // { renderer, scene, camera, holder }
+function applyModelAngles() {
+  if (!pvModel) return;
+  const st = settings();
+  const d = Math.PI / 180;
+  pvModel.holder.rotation.set(st.rotX * d, st.rotY * d, st.rotZ * d);
+  pvModel.renderer.render(pvModel.scene, pvModel.camera);
+}
 async function renderModelPreview(placeholder) {
   try {
     const THREE = await import('three');
@@ -360,11 +373,13 @@ async function renderModelPreview(placeholder) {
     const inner = new THREE.Group();
     inner.add(model);
     inner.scale.setScalar(1 / maxDim);
+    const holder = new THREE.Group();
+    holder.add(inner);
     const scene = new THREE.Scene();
     scene.add(new THREE.AmbientLight(0xffffff, 1.5));
     const dl = new THREE.DirectionalLight(0xffffff, 1.8); dl.position.set(1, 2, 3); scene.add(dl);
     const dl2 = new THREE.DirectionalLight(0xffffff, 0.5); dl2.position.set(-2, -1, 1); scene.add(dl2);
-    scene.add(inner);
+    scene.add(holder);
     const W = 480, H = 360;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -375,13 +390,13 @@ async function renderModelPreview(placeholder) {
     const s2 = b2.getSize(new THREE.Vector3());
     const r = Math.max(s2.x, s2.y, s2.z) || 1;
     const cam = new THREE.PerspectiveCamera(40, W / H, 0.01, 100);
-    cam.position.set(c2.x + r * 0.75, c2.y + r * 0.55, c2.z + r * 1.55);
+    cam.position.set(c2.x + r * 0.62, c2.y + r * 0.38, c2.z + r * 1.35);
     cam.lookAt(c2);
-    renderer.render(scene, cam);
     if (!document.body.contains(placeholder)) { renderer.dispose(); return; }
     placeholder.replaceWith(renderer.domElement);
-    if (pvRenderer) pvRenderer.dispose();
-    pvRenderer = renderer;
+    if (pvModel) pvModel.renderer.dispose();
+    pvModel = { renderer: renderer, scene: scene, camera: cam, holder: holder };
+    applyModelAngles();
   } catch (e) {
     if (document.body.contains(placeholder)) placeholder.textContent = '3Dモデル（プレビュー表示できませんでした）';
   }
