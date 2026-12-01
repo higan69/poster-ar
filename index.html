@@ -4,86 +4,127 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>ポスターAR（試作）</title>
-<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 <style>
-  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: sans-serif; }
-  .overlay {
-    position: fixed; inset: 0; display: none; z-index: 10;
-    align-items: center; justify-content: center; flex-direction: column;
-    color: #fff; text-align: center; pointer-events: none;
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; font-family: sans-serif; }
+  #container { position: fixed; inset: 0; overflow: hidden; }
+  #container video, #container canvas { display: block; }
+  #hint {
+    position: fixed; top: 10px; left: 0; right: 0; z-index: 30;
+    color: #fff; text-align: center; font-size: 12px; opacity: .8; pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,.8);
   }
-  #ar-loading { background: rgba(0,0,0,.65); }
-  #ar-scanning .frame {
+  #scan-guide {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center; flex-direction: column;
+    pointer-events: none; color: #fff; text-align: center;
+  }
+  #scan-guide .frame {
     border: 2px solid rgba(255,255,255,.85); border-radius: 10px;
     padding: 14px 18px; background: rgba(0,0,0,.45); max-width: 78vw;
   }
-  #ar-scanning img { width: 34vw; max-width: 170px; opacity: .92; border-radius: 4px; display: block; margin: 0 auto 10px; }
-  #ar-scanning p, #ar-loading p { margin: 0; font-size: 15px; line-height: 1.6; }
-  #ar-error { background: rgba(0,0,0,.7); }
+  #scan-guide img { width: 34vw; max-width: 170px; border-radius: 4px; display: block; margin: 0 auto 10px; }
+  #scan-guide p { margin: 0; font-size: 15px; line-height: 1.6; }
+  #posterVideo { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
   #play-btn {
     position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%);
-    z-index: 20; display: none; pointer-events: auto;
+    z-index: 40; display: none;
     font-size: 16px; padding: 12px 26px; border: none; border-radius: 999px;
     background: #e60012; color: #fff;
   }
-  #hint {
-    position: fixed; top: 10px; left: 0; right: 0; z-index: 5;
-    color: #fff; text-align: center; font-size: 12px; opacity: .75; pointer-events: none;
-    text-shadow: 0 1px 3px rgba(0,0,0,.8);
+  #err {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    align-items: center; justify-content: center; color: #fff; text-align: center;
+    background: rgba(0,0,0,.7); font-size: 15px; line-height: 1.6; padding: 20px;
   }
 </style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
 </head>
 <body>
 
-<div id="ar-loading" class="overlay"><p>読み込み中です…</p></div>
+<div id="container"></div>
+<div id="hint">ポスターAR 試作</div>
 
-<div id="ar-scanning" class="overlay">
+<div id="scan-guide">
   <div class="frame">
     <img src="./poster.jpg" alt="対象ポスター">
     <p>このポスター全体が映るように<br>カメラを向けてください</p>
   </div>
 </div>
 
-<div id="ar-error" class="overlay"><p>カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</p></div>
-
-<div id="hint">ポスターAR 試作</div>
+<div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>
 <button id="play-btn">▶ タップで再生</button>
 
-<a-scene
-  mindar-image="imageTargetSrc: ./targets.mind; filterMinCF: 0.001; filterBeta: 0.01; missTolerance: 20; warmupTolerance: 5; uiLoading: #ar-loading; uiScanning: #ar-scanning; uiError: #ar-error"
-  color-space="sRGB"
-  renderer="colorManagement: true"
-  vr-mode-ui="enabled: false"
-  device-orientation-permission-ui="enabled: false">
+<video id="posterVideo" src="./poster.mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
 
-  <a-assets>
-    <video id="posterVideo" src="./poster.mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
-  </a-assets>
+<script type="module">
+import * as THREE from 'three';
+import { MindARThree } from 'mindar-image-three';
 
-  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+var video = document.querySelector('#posterVideo');
+var guide = document.querySelector('#scan-guide');
+var playBtn = document.querySelector('#play-btn');
+var errBox = document.querySelector('#err');
 
-  <a-entity id="target" mindar-image-target="targetIndex: 0">
-    <!-- ポスター実寸比: 幅1 に対して 高さ 2901/2048 = 1.4165 -->
-    <a-plane src="#posterVideo" position="0 0 0" width="1" height="1.4165" rotation="0 0 0"></a-plane>
-  </a-entity>
-</a-scene>
-
-<script>
-  var video = document.querySelector('#posterVideo');
-  var target = document.querySelector('#target');
-  var playBtn = document.querySelector('#play-btn');
-
-  function tryPlay() {
-    var p = video.play();
-    if (p !== undefined) {
-      p.then(function () { playBtn.style.display = 'none'; })
-       .catch(function () { playBtn.style.display = 'block'; });
-    }
+function tryPlay() {
+  var p = video.play();
+  if (p !== undefined) {
+    p.then(function () { playBtn.style.display = 'none'; })
+     .catch(function () { playBtn.style.display = 'block'; });
   }
-  target.addEventListener('targetFound', function () { tryPlay(); });
-  target.addEventListener('targetLost', function () { video.pause(); playBtn.style.display = 'none'; });
-  playBtn.addEventListener('click', function () { tryPlay(); });
+}
+playBtn.addEventListener('click', tryPlay);
+
+var mindarThree = new MindARThree({
+  container: document.querySelector('#container'),
+  imageTargetSrc: './targets.mind',
+  filterMinCF: 0.001,
+  filterBeta: 0.01,
+  missTolerance: 20,
+  warmupTolerance: 5,
+  uiLoading: 'no',
+  uiScanning: 'no',
+  uiError: 'no'
+});
+
+var renderer = mindarThree.renderer;
+var scene = mindarThree.scene;
+var camera = mindarThree.camera;
+
+var anchor = mindarThree.addAnchor(0);
+
+var texture = new THREE.VideoTexture(video);
+texture.colorSpace = THREE.SRGBColorSpace;
+var geometry = new THREE.PlaneGeometry(1, 1.4165);
+var material = new THREE.MeshBasicMaterial({ map: texture });
+var plane = new THREE.Mesh(geometry, material);
+anchor.group.add(plane);
+
+anchor.onTargetFound = function () {
+  guide.style.display = 'none';
+  tryPlay();
+};
+anchor.onTargetLost = function () {
+  guide.style.display = 'flex';
+  video.pause();
+  playBtn.style.display = 'none';
+};
+
+mindarThree.start().then(function () {
+  renderer.setAnimationLoop(function () {
+    renderer.render(scene, camera);
+  });
+}).catch(function (e) {
+  guide.style.display = 'none';
+  errBox.style.display = 'flex';
+});
 </script>
 
 </body>
