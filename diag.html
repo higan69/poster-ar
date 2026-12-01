@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>カメラ診断</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; font-family: sans-serif; }
+  #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #status {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    background: rgba(0,0,0,.75); color: #0f0; font-size: 14px; line-height: 1.7;
+    padding: 12px 16px; white-space: pre-wrap; word-break: break-all;
+  }
+</style>
+</head>
+<body>
+<video id="cam" autoplay muted playsinline webkit-playsinline></video>
+<div id="status">診断開始…</div>
+<script>
+var statusEl = document.getElementById('status');
+var video = document.getElementById('cam');
+function log(msg) { statusEl.textContent += '\n' + msg; }
+statusEl.textContent = 'ブラウザ: ' + navigator.userAgent;
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  log('結果: このブラウザではカメラAPI（getUserMedia）が使えません');
+} else {
+  log('カメラ取得中…');
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+    .then(function (stream) {
+      log('getUserMedia: 成功');
+      video.srcObject = stream;
+      video.addEventListener('loadedmetadata', function () {
+        log('映像サイズ: ' + video.videoWidth + ' x ' + video.videoHeight);
+      });
+      var p = video.play();
+      if (p !== undefined) {
+        p.then(function () { log('video再生: 開始'); })
+         .catch(function (e) { log('video再生エラー: ' + e.name + ' ' + e.message); });
+      }
+      setTimeout(function () {
+        log('3秒後の状態: readyState=' + video.readyState + ' paused=' + video.paused + ' currentTime=' + video.currentTime.toFixed(2));
+      }, 3000);
+    })
+    .catch(function (e) {
+      log('getUserMediaエラー: ' + e.name + ' ' + e.message);
+    });
+}
+</script>
+</body>
+</html>
