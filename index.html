@@ -40,8 +40,8 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
     "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
   }
 }
@@ -60,7 +60,7 @@
 </div>
 
 <div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>
-<button id="play-btn">▶ タップで再生</button>
+<button id="play-btn">▶ タップで開始</button>
 
 <video id="posterVideo" src="./poster.mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
 
@@ -73,14 +73,13 @@ var guide = document.querySelector('#scan-guide');
 var playBtn = document.querySelector('#play-btn');
 var errBox = document.querySelector('#err');
 
-function tryPlay() {
+function tryPlayPoster() {
   var p = video.play();
   if (p !== undefined) {
-    p.then(function () { playBtn.style.display = 'none'; })
-     .catch(function () { playBtn.style.display = 'block'; });
+    p.then(function () { if (!camStuck) playBtn.style.display = 'none'; })
+     .catch(function () { /* ターゲット認識時に再試行する */ });
   }
 }
-playBtn.addEventListener('click', tryPlay);
 
 var mindarThree = new MindARThree({
   container: document.querySelector('#container'),
@@ -109,15 +108,55 @@ anchor.group.add(plane);
 
 anchor.onTargetFound = function () {
   guide.style.display = 'none';
-  tryPlay();
+  tryPlayPoster();
 };
 anchor.onTargetLost = function () {
   guide.style.display = 'flex';
   video.pause();
-  playBtn.style.display = 'none';
 };
 
+/* カメラ映像の再生なだめ役:
+   ライブラリは autoplay 属性まかせで play() を呼ばないため、
+   iPhone では映像が止まったまま黒くなることがある。ここで明示的に再生する。 */
+var camStuck = false;
+var camChecks = 0;
+function nudgeCamera() {
+  var v = mindarThree.video;
+  if (!v || !v.srcObject) return false;
+  v.style.zIndex = '0';
+  if (v.paused) {
+    var p = v.play();
+    if (p !== undefined) p.catch(function () {});
+  }
+  return !v.paused && v.readyState >= 2;
+}
+var camTimer = setInterval(function () {
+  camChecks++;
+  if (nudgeCamera()) {
+    clearInterval(camTimer);
+    playBtn.style.display = 'none';
+    return;
+  }
+  if (camChecks >= 7) {
+    /* 約5秒たっても再生されなければ、タップで開始できるボタンを出す */
+    camStuck = true;
+    playBtn.style.display = 'block';
+    clearInterval(camTimer);
+  }
+}, 800);
+
+playBtn.addEventListener('click', function () {
+  camStuck = false;
+  playBtn.style.display = 'none';
+  nudgeCamera();
+  tryPlayPoster();
+  camTimer = setInterval(function () {
+    if (nudgeCamera()) { clearInterval(camTimer); }
+  }, 800);
+});
+
 mindarThree.start().then(function () {
+  nudgeCamera();
   renderer.setAnimationLoop(function () {
     renderer.render(scene, camera);
   });
