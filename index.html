@@ -56,7 +56,7 @@
 <body>
 
 <div id="container"></div>
-<div id="hint">ポスターAR 試作<br><span style="font-size:11px;opacity:.85">赤い四角＝描画の確認／緑の四角＝追従の確認／右下＝動画</span></div>
+<div id="hint">ポスターAR 試作（テスト映像版）<br><span style="font-size:11px;opacity:.85">色が変わるテスト映像を重ねています</span></div>
 
 <div id="scan-guide">
   <div class="frame">
@@ -69,7 +69,7 @@
 <button id="play-btn">▶ タップで開始</button>
 <div id="debug">初期化中…</div>
 
-<video id="posterVideo" src="./poster.mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
+<video id="posterVideo" src="./test.mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
 
 <script type="module">
 import * as THREE from 'three';
@@ -112,23 +112,6 @@ var geometry = new THREE.PlaneGeometry(1, 1.4165);
 var material = new THREE.MeshBasicMaterial({ map: texture });
 var plane = new THREE.Mesh(geometry, material);
 anchor.group.add(plane);
-
-// --- diagnostic test planes (v5) ---
-var greenPlane = new THREE.Mesh(
-  new THREE.PlaneGeometry(0.34, 0.34),
-  new THREE.MeshBasicMaterial({ color: 0x00ff00 })
-);
-greenPlane.position.z = 0.02;
-anchor.group.add(greenPlane);
-
-mindarThree.scene.add(mindarThree.camera);
-var redPlane = new THREE.Mesh(
-  new THREE.PlaneGeometry(0.25, 0.25),
-  new THREE.MeshBasicMaterial({ color: 0xff0000 })
-);
-redPlane.position.set(0, 0, -1.5);
-mindarThree.camera.add(redPlane);
-
 
 var targetState = '探索中';
 anchor.onTargetFound = function () {
