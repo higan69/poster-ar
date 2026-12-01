@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ポスターAR（試作）</title>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: sans-serif; }
+  .overlay {
+    position: fixed; inset: 0; display: none; z-index: 10;
+    align-items: center; justify-content: center; flex-direction: column;
+    color: #fff; text-align: center; pointer-events: none;
+  }
+  #ar-loading { background: rgba(0,0,0,.65); }
+  #ar-scanning .frame {
+    border: 2px solid rgba(255,255,255,.85); border-radius: 10px;
+    padding: 14px 18px; background: rgba(0,0,0,.45); max-width: 78vw;
+  }
+  #ar-scanning img { width: 34vw; max-width: 170px; opacity: .92; border-radius: 4px; display: block; margin: 0 auto 10px; }
+  #ar-scanning p, #ar-loading p { margin: 0; font-size: 15px; line-height: 1.6; }
+  #ar-error { background: rgba(0,0,0,.7); }
+  #play-btn {
+    position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%);
+    z-index: 20; display: none; pointer-events: auto;
+    font-size: 16px; padding: 12px 26px; border: none; border-radius: 999px;
+    background: #e60012; color: #fff;
+  }
+  #hint {
+    position: fixed; top: 10px; left: 0; right: 0; z-index: 5;
+    color: #fff; text-align: center; font-size: 12px; opacity: .75; pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,.8);
+  }
+</style>
+</head>
+<body>
+
+<div id="ar-loading" class="overlay"><p>読み込み中です…</p></div>
+
+<div id="ar-scanning" class="overlay">
+  <div class="frame">
+    <img src="./poster.jpg" alt="対象ポスター">
+    <p>このポスター全体が映るように<br>カメラを向けてください</p>
+  </div>
+</div>
+
+<div id="ar-error" class="overlay"><p>カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</p></div>
+
+<div id="hint">ポスターAR 試作</div>
+<button id="play-btn">▶ タップで再生</button>
+
+<a-scene
+  mindar-image="imageTargetSrc: ./targets.mind; filterMinCF: 0.001; filterBeta: 0.01; missTolerance: 20; warmupTolerance: 5; uiLoading: #ar-loading; uiScanning: #ar-scanning; uiError: #ar-error"
+  color-space="sRGB"
+  renderer="colorManagement: true"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+
+  <a-assets>
+    <video id="posterVideo" src="./poster.mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
+  </a-assets>
+
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+  <a-entity id="target" mindar-image-target="targetIndex: 0">
+    <!-- ポスター実寸比: 幅1 に対して 高さ 2901/2048 = 1.4165 -->
+    <a-plane src="#posterVideo" position="0 0 0" width="1" height="1.4165" rotation="0 0 0"></a-plane>
+  </a-entity>
+</a-scene>
+
+<script>
+  var video = document.querySelector('#posterVideo');
+  var target = document.querySelector('#target');
+  var playBtn = document.querySelector('#play-btn');
+
+  function tryPlay() {
+    var p = video.play();
+    if (p !== undefined) {
+      p.then(function () { playBtn.style.display = 'none'; })
+       .catch(function () { playBtn.style.display = 'block'; });
+    }
+  }
+  target.addEventListener('targetFound', function () { tryPlay(); });
+  target.addEventListener('targetLost', function () { video.pause(); playBtn.style.display = 'none'; });
+  playBtn.addEventListener('click', function () { tryPlay(); });
+</script>
+
+</body>
+</html>
