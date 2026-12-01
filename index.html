@@ -24,12 +24,18 @@
   }
   #scan-guide img { width: 34vw; max-width: 170px; border-radius: 4px; display: block; margin: 0 auto 10px; }
   #scan-guide p { margin: 0; font-size: 15px; line-height: 1.6; }
-  #posterVideo { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
+  #posterVideo { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0.01; z-index: -1; pointer-events: none; }
   #play-btn {
     position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%);
     z-index: 40; display: none;
     font-size: 16px; padding: 12px 26px; border: none; border-radius: 999px;
     background: #e60012; color: #fff;
+  }
+  #debug {
+    position: fixed; left: 8px; bottom: 8px; z-index: 60; display: block;
+    color: #0f0; background: rgba(0,0,0,.65); font-size: 11px; line-height: 1.6;
+    font-family: monospace; padding: 6px 9px; border-radius: 6px; pointer-events: none;
+    white-space: pre;
   }
   #err {
     position: fixed; inset: 0; z-index: 50; display: none;
@@ -61,6 +67,7 @@
 
 <div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>
 <button id="play-btn">▶ タップで開始</button>
+<div id="debug">初期化中…</div>
 
 <video id="posterVideo" src="./poster.mp4" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>
 
@@ -106,9 +113,15 @@ var material = new THREE.MeshBasicMaterial({ map: texture });
 var plane = new THREE.Mesh(geometry, material);
 anchor.group.add(plane);
 
+var targetState = '探索中';
 anchor.onTargetFound = function () {
+  targetState = '認識した';
   guide.style.display = 'none';
   tryPlayPoster();
+  setTimeout(tryPlayPoster, 300);
+  setTimeout(function () {
+    if (video.paused) { playBtn.textContent = '▶ タップで再生'; playBtn.style.display = 'block'; }
+  }, 1200);
 };
 anchor.onTargetLost = function () {
   guide.style.display = 'flex';
@@ -154,6 +167,15 @@ playBtn.addEventListener('click', function () {
     if (nudgeCamera()) { clearInterval(camTimer); }
   }, 800);
 });
+
+var debugEl = document.querySelector('#debug');
+setInterval(function () {
+  var cv = mindarThree.video;
+  var camTxt = !cv ? 'なし' : (cv.paused ? '停止' : '再生中') + ' rs' + cv.readyState;
+  var vidTxt = (video.paused ? '停止' : '再生中') + ' rs' + video.readyState + ' t=' + video.currentTime.toFixed(1);
+  if (video.error) vidTxt += ' ERR' + video.error.code;
+  debugEl.textContent = 'CAM: ' + camTxt + '\n対象: ' + targetState + '\n動画: ' + vidTxt;
+}, 500);
 
 mindarThree.start().then(function () {
   nudgeCamera();
