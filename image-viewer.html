@@ -65,10 +65,10 @@ try {
   var n = 0;
   var iv = setInterval(function () {
     n++;
-    if (window.__AR_MIND || n > 10) { clearInterval(iv); return; }
+    if (window.__AR_MIND) { clearInterval(iv); return; }
     if (window.opener) { try { window.opener.postMessage({ type: 'image-viewer-ready' }, location.origin); } catch (e) {} }
     if (bc) { try { bc.postMessage({ type: 'image-viewer-ready' }); } catch (e) {} }
-  }, 1500);
+  }, 2000);
   setTimeout(function () {
     if (!window.__AR_MIND && h) h.textContent = 'エディタから開いてください。このページ単独では使えません。';
   }, 20000);
