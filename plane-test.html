@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!--
+  This product includes the XR Engine software developed by Niantic Spatial, Inc.
+  Copyright © 2026 Niantic Spatial, Inc. All rights reserved.
+  License: https://github.com/8thwall/engine/blob/main/LICENSE
+-->
+<title>平面配置テスト（8th Wall SLAM）</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family: sans-serif; }
+  #camerafeed { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:10; pointer-events:none;
+         color:#fff; text-align:center; }
+  #status { display:inline-block; background:rgba(10,14,20,.72); border-radius:10px; padding:9px 14px;
+            font-size:15px; line-height:1.5; }
+  #recenter { position:fixed; right:14px; bottom:18px; z-index:11; border:0; border-radius:999px;
+              background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;
+              padding:11px 16px; }
+  #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);
+            font-size:11px; pointer-events:none; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1.0.0/dist/xrextras.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@8thwall/landing-page@1.0.0/dist/landing-page.js"></script>
+<script async crossorigin="anonymous" data-preload-chunks="slam"
+        src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js"></script>
+</head>
+<body>
+<canvas id="camerafeed"></canvas>
+<div id="hud"><span id="status">エンジンを読み込んでいます…</span></div>
+<div id="credit">平面配置テスト／8th Wall エンジン使用</div>
+<button id="recenter" type="button">中心を合わせ直す</button>
+
+<script>
+(function () {
+  var statusEl = document.getElementById('status');
+  function setStatus(t) { statusEl.textContent = t; }
+
+  var HIT_TYPES = ['FEATURE_POINT', 'ESTIMATED_SURFACE', 'DETECTED_SURFACE'];
+
+  var sceneModule = function () {
+    var modelGroup = null;   // placed content (positioned at a hit)
+    var reticle = null;      // center-screen surface indicator
+    var modelReady = false;
+    var placed = false;
+    var lastHitOk = false;
+
+    function placeAt(x, y) {
+      var hits = XR8.XrController.hitTest(x, y, HIT_TYPES);
+      if (!hits || !hits.length || !modelGroup) return false;
+      var h = hits[0];
+      modelGroup.position.copy(h.position);
+      modelGroup.quaternion.copy(h.rotation);
+      modelGroup.visible = true;
+      placed = true;
+      setStatus('置きました。タップで置き直せます。歩き回って追従を見てください。');
+      return true;
+    }
+
+    return {
+      name: 'plane-test-scene',
+      onStart: function () {
+        var s = XR8.Threejs.xrScene();
+        var scene = s.scene, camera = s.camera;
+        camera.near = 0.05; camera.far = 200;
+        scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+        var dir = new THREE.DirectionalLight(0xffffff, 0.85);
+        dir.position.set(3, 6, 2);
+        scene.add(dir);
+
+        // Reticle: ring shown where the center of the screen meets a surface.
+        reticle = new THREE.Group();
+        var ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.085, 0.105, 40),
+          new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        reticle.add(ring);
+        var dot = new THREE.Mesh(
+          new THREE.CircleGeometry(0.016, 20),
+          new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+        );
+        dot.rotation.x = -Math.PI / 2;
+        reticle.add(dot);
+        reticle.visible = false;
+        scene.add(reticle);
+
+        modelGroup = new THREE.Group();
+        modelGroup.visible = false;
+        scene.add(modelGroup);
+
+        setStatus('モデルを読み込んでいます…');
+        new THREE.GLTFLoader().load('hakugindo_1940s.glb', function (gltf) {
+          var model = gltf.scene;
+          var box = new THREE.Box3().setFromObject(model);
+          var size = new THREE.Vector3(); box.getSize(size);
+          var center = new THREE.Vector3(); box.getCenter(center);
+          var maxDim = Math.max(size.x, size.z);
+          var k = 1.6 / maxDim;
+          model.scale.setScalar(k);
+          model.position.set(-center.x * k, -box.min.y * k, -center.z * k);
+          modelGroup.add(model);
+          modelReady = true;
+          setStatus('床や机の面にカメラを向けて、ゆっくり動かしてください。');
+        }, undefined, function () {
+          setStatus('モデルの読み込みに失敗しました。');
+        });
+
+        var canvas = document.getElementById('camerafeed');
+        var onTap = function (e) {
+          if (!modelReady) return;
+          var cx = 0.5, cy = 0.5;
+          var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+          if (t && typeof t.clientX === 'number') { cx = t.clientX / window.innerWidth; cy = t.clientY / window.innerHeight; }
+          if (!placeAt(cx, cy) && !placed) setStatus('その場所では面が取れませんでした。真ん中の輪が面に合う場所でタップしてください。');
+        };
+        canvas.addEventListener('touchstart', onTap, { passive: true });
+        canvas.addEventListener('click', onTap);
+
+        document.getElementById('recenter').addEventListener('click', function () {
+          XR8.XrController.recenter();
+        });
+
+        XR8.XrController.recenter();
+      },
+      onUpdate: function () {
+        if (!reticle) return;
+        var hits = XR8.XrController.hitTest(0.5, 0.5, HIT_TYPES);
+        if (hits && hits.length) {
+          reticle.position.copy(hits[0].position);
+          reticle.quaternion.copy(hits[0].rotation);
+          reticle.visible = true;
+          if (!placed && modelReady && !lastHitOk) setStatus('面を捉えました。タップで置けます。');
+          lastHitOk = true;
+        } else {
+          reticle.visible = false;
+          if (!placed && modelReady && lastHitOk) setStatus('面を探しています… ゆっくり動かしてください。');
+          lastHitOk = false;
+        }
+      }
+    };
+  };
+
+  var onxrloaded = function () {
+    XR8.addCameraPipelineModules([
+      XR8.GlTextureRenderer.pipelineModule(),
+      XR8.Threejs.pipelineModule(),
+      XR8.XrController.pipelineModule(),
+      window.LandingPage.pipelineModule(),
+      XRExtras.FullWindowCanvas.pipelineModule(),
+      XRExtras.Loading.pipelineModule(),
+      XRExtras.RuntimeError.pipelineModule(),
+      sceneModule()
+    ]);
+    XR8.run({
+      canvas: document.getElementById('camerafeed'),
+      allowedDevices: XR8.XrController.device().ANY,
+      cameraConfig: { direction: XR8.XrController.camera().BACK }
+    });
+  };
+
+  setTimeout(function () {
+    if (!window.XR8) setStatus('エンジンの読み込みに失敗しました。通信環境を確認してください。');
+  }, 15000);
+
+  if (window.XR8) onxrloaded();
+  else window.addEventListener('xrloaded', onxrloaded);
+})();
+</script>
+</body>
+</html>
