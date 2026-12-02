@@ -130,7 +130,7 @@
 <section>
   <h2><span class="no">3</span>位置・サイズ・向き</h2>
   <p class="desc">下のプレビューで見ながら調整します。プレビューは印刷物を斜めから見た疑似3D表示で、奥行き（手前へ）と傾きも目安として分かります。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
-  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。置く場所はARの中でタップして決めます。</p>
+  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。置く場所はARの中でタップして決めます。3Dモデルは前後の傾き・面の回転も効きます。</p>
 
   <div class="ctlgroup">位置</div>
   <div class="ctl imgOnly"><span>左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
@@ -141,9 +141,9 @@
   <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><span class="val" id="sizeVal">1.00</span></div>
 
   <div class="ctlgroup">向き（度）</div>
-  <div class="ctl imgOnly"><span>前後の傾き</span><input type="range" id="rotX" min="-180" max="180" step="1" value="0"><span class="val" id="rotXVal">0°</span></div>
+  <div class="ctl rotRow"><span>前後の傾き</span><input type="range" id="rotX" min="-180" max="180" step="1" value="0"><span class="val" id="rotXVal">0°</span></div>
   <div class="ctl"><span>左右の振り</span><input type="range" id="rotY" min="-180" max="180" step="1" value="0"><span class="val" id="rotYVal">0°</span></div>
-  <div class="ctl imgOnly"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><span class="val" id="rotZVal">0°</span></div>
+  <div class="ctl rotRow"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><span class="val" id="rotZVal">0°</span></div>
 
   <div class="ctlgroup">アニメーション</div>
   <div class="row">
@@ -211,8 +211,8 @@ const S = {
   objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null,
   mindBlob: null, mindFor: null, compiling: false,
   mode: 'image',
-  savedImg: { size: '1', posY: '0', rotY: '0' },
-  savedPlane: { size: '1', posY: '0', rotY: '0' }
+  savedImg: { size: '1', posY: '0', rotY: '0', rotX: '0', rotZ: '0' },
+  savedPlane: { size: '1', posY: '0', rotY: '0', rotX: '0', rotZ: '0' }
 };
 
 const PRESETS = {
@@ -250,17 +250,25 @@ function refreshButtons() {
   $('#testBtn').disabled = !ok;
   $('#exportBtn').disabled = !ok;
   $('#planeSplatNote').style.display = (S.mode === 'plane' && S.objType === 'splat') ? 'block' : 'none';
+  syncRotRows();
 }
 
 const IMG_ZIP_NOTE = '書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。';
 const PLANE_ZIP_NOTE = '書き出したZIPの中身（index.html と動画／画像／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。平面認識のエンジン（約20MB）は開くときにCDNから読み込むので、初回は少し時間がかかります（読み込み量が％で表示されます）。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。';
 
-function snapSliders() { return { size: $('#size').value, posY: $('#posY').value, rotY: $('#rotY').value }; }
+function snapSliders() { return { size: $('#size').value, posY: $('#posY').value, rotY: $('#rotY').value, rotX: $('#rotX').value, rotZ: $('#rotZ').value }; }
 function loadSliders(s) {
   $('#size').value = s.size; $('#posY').value = s.posY; $('#rotY').value = s.rotY;
+  $('#rotX').value = s.rotX || '0'; $('#rotZ').value = s.rotZ || '0';
   $('#sizeVal').textContent = parseFloat(s.size).toFixed(2);
   $('#posYVal').textContent = parseFloat(s.posY).toFixed(2);
   $('#rotYVal').textContent = s.rotY + '°';
+  $('#rotXVal').textContent = (s.rotX || '0') + '°';
+  $('#rotZVal').textContent = (s.rotZ || '0') + '°';
+}
+function syncRotRows() {
+  const show = S.mode === 'image' || (S.mode === 'plane' && S.objType === 'model');
+  document.querySelectorAll('.rotRow').forEach((el) => { el.style.display = show ? '' : 'none'; });
 }
 
 function applyMode() {
@@ -848,6 +856,8 @@ const PLANE_VIEWER_TEMPLATE =
 '  var WIDTH = HCFG.width !== undefined ? HCFG.width : %%WIDTH%%;\n' +
 '  var HEIGHT = HCFG.height !== undefined ? HCFG.height : %%HEIGHT%%;\n' +
 '  var ROTY = HCFG.rotY !== undefined ? HCFG.rotY : %%ROTY%%;\n' +
+'  var ROTX = HCFG.rotX !== undefined ? HCFG.rotX : %%ROTX%%;\n' +
+'  var ROTZ = HCFG.rotZ !== undefined ? HCFG.rotZ : %%ROTZ%%;\n' +
 '  var ANIM_TYPE = HCFG.animType || \'%%ANIM_TYPE%%\';\n' +
 '  var ANIM_SPEED = HCFG.animSpeed !== undefined ? HCFG.animSpeed : %%ANIM_SPEED%%;\n' +
 '  var OBJ_BYTES = HCFG.objBytes !== undefined ? HCFG.objBytes : %%OBJ_BYTES%%;\n' +
@@ -1009,6 +1019,10 @@ const PLANE_VIEWER_TEMPLATE =
 '        animG = animG2;\n' +
 '        var content = new THREE.Group();\n' +
 '        content.position.y = HEIGHT;\n' +
+'        if (OBJ_TYPE === \'model\') {\n' +
+'          content.rotation.x = ROTX * Math.PI / 180;\n' +
+'          content.rotation.z = ROTZ * Math.PI / 180;\n' +
+'        }\n' +
 '        animG.add(content);\n' +
 '        scene.add(placeGroup);\n' +
 '\n' +
@@ -1173,6 +1187,8 @@ function buildPlaneViewer(objURL) {
     .split('%%WIDTH%%').join(String(st.size))
     .split('%%HEIGHT%%').join(String(st.posY))
     .split('%%ROTY%%').join(String(st.rotY))
+    .split('%%ROTX%%').join(String(st.rotX))
+    .split('%%ROTZ%%').join(String(st.rotZ))
     .split('%%OBJ_BYTES%%').join(String(S.objFile ? S.objFile.size : 0))
     .split('%%ANIM_TYPE%%').join(st.animType)
     .split('%%ANIM_SPEED%%').join(String(ANIM_SPEED_NUM[st.animSpeed] || 1));
@@ -1187,7 +1203,7 @@ function sendPlaneConfig(target) {
   const cfg = {
     type: 'plane-config',
     objFile: S.objFile, objType: S.objType,
-    width: st.size, height: st.posY, rotY: st.rotY,
+    width: st.size, height: st.posY, rotY: st.rotY, rotX: st.rotX, rotZ: st.rotZ,
     animType: st.animType, animSpeed: ANIM_SPEED_NUM[st.animSpeed] || 1
   };
   if (target && target.postMessage) { try { target.postMessage(cfg, location.origin); } catch (err) {} }
