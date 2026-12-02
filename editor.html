@@ -385,7 +385,7 @@ function activateObj(i, skipStash) {
   updatePreview();
   refreshButtons();
 }
-const TYPE_LABEL = { video: '動画', image: '画像', model: '3Dモデル', splat: '3DGS' };
+const TYPE_LABEL = { video: '動画', image: '画像', model: '3Dモデル', splat: '3DGS', psd: 'PSD' };
 function refreshObjBar() {
   const wrap = $('#objChips');
   wrap.innerHTML = '';
@@ -624,7 +624,7 @@ function applyPsdSpacing(group) {
     });
   });
   loadUI(objs[cur].ui[S.mode]);
-  syncPosRows();
+  syncRotRows();
   updatePreview();
 }
 $('#psdSpacing').addEventListener('input', () => {
@@ -700,7 +700,7 @@ async function importPsd(f) {
     S.behavior = 'none'; S.clipOnce = ''; S.clipLoop = ''; S.clips = [];
     S.audioFile = null; S.audioURL = null;
     loadUI(o0.ui[S.mode]);
-    syncPosRows(); syncObjPanel(); refreshObjBar(); refreshButtons(); updatePreview();
+    syncRotRows(); syncObjPanel(); refreshObjBar(); refreshButtons(); updatePreview();
     applyPsdSpacing(group);
     setStatus('PSDを ' + files.length + ' 枚のレイヤーに展開しました' + (leaves.length > files.length ? '（下のレイヤーは1枚にまとめました）' : '') + '。間隔は手順③の「レイヤー間隔」で調整できます。', 'ok');
   } catch (e) {
