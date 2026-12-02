@@ -820,14 +820,14 @@ const PLANE_VIEWER_TEMPLATE =
 '<style>\n' +
 '  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family: sans-serif; }\n' +
 '  #camerafeed { position:fixed; inset:0; width:100%; height:100%; display:block; }\n' +
-'  #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:10; pointer-events:none;\n' +
+'  #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:2000; pointer-events:none;\n' +
 '         color:#fff; text-align:center; }\n' +
 '  #status { display:inline-block; background:rgba(10,14,20,.72); border-radius:10px; padding:9px 14px;\n' +
 '            font-size:15px; line-height:1.5; }\n' +
 '  #barWrap { width:min(260px, 70vw); height:6px; margin:10px auto 0; background:rgba(255,255,255,.25);\n' +
 '             border-radius:3px; overflow:hidden; }\n' +
 '  #bar { height:100%; width:0%; background:#ffd34d; border-radius:3px; transition:width .2s; }\n' +
-'  #recenter { position:fixed; right:14px; bottom:18px; z-index:11; border:0; border-radius:999px;\n' +
+'  #recenter { position:fixed; right:14px; bottom:18px; z-index:2000; border:0; border-radius:999px;\n' +
 '              background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;\n' +
 '              padding:11px 16px; }\n' +
 '  #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);\n' +
@@ -973,6 +973,7 @@ const PLANE_VIEWER_TEMPLATE =
 '      name: \'plane-viewer-scene\',\n' +
 '      onStart: function () {\n' +
 '        barWrap.style.display = \'none\';\n' +
+'        setStatus(\'シーンを開始しています…\');\n' +
 '        startT = performance.now() / 1000;\n' +
 '        var s = XR8.Threejs.xrScene();\n' +
 '        var scene = s.scene, camera = s.camera;\n' +
@@ -1180,19 +1181,29 @@ function buildPlaneViewer(objURL) {
 /* ---------- AR test (in-page) ---------- */
 let testMindURL = null;
 let planeTestWin = null;
+function sendPlaneConfig(target) {
+  if (!S.objFile) return;
+  const st = settings();
+  const cfg = {
+    type: 'plane-config',
+    objFile: S.objFile, objType: S.objType,
+    width: st.size, height: st.posY, rotY: st.rotY,
+    animType: st.animType, animSpeed: ANIM_SPEED_NUM[st.animSpeed] || 1
+  };
+  if (target && target.postMessage) { try { target.postMessage(cfg, location.origin); } catch (err) {} }
+  if (planeBC) { try { planeBC.postMessage(cfg); } catch (err) {} }
+}
+let planeBC = null;
+try {
+  planeBC = new BroadcastChannel('poster-ar-plane');
+  planeBC.onmessage = (e) => {
+    if (e.data && e.data.type === 'plane-viewer-ready') sendPlaneConfig(null);
+  };
+} catch (err) {}
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin) return;
-  if (!e.data || e.data.type !== 'plane-viewer-ready' || !S.objFile) return;
-  const st = settings();
-  const target = planeTestWin || e.source;
-  if (target && target.postMessage) {
-    target.postMessage({
-      type: 'plane-config',
-      objFile: S.objFile, objType: S.objType,
-      width: st.size, height: st.posY, rotY: st.rotY,
-      animType: st.animType, animSpeed: ANIM_SPEED_NUM[st.animSpeed] || 1
-    }, location.origin);
-  }
+  if (!e.data || e.data.type !== 'plane-viewer-ready') return;
+  sendPlaneConfig(planeTestWin || e.source);
 });
 $('#testBtn').addEventListener('click', async () => {
   if (S.mode === 'plane') {
