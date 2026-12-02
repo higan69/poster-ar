@@ -16,39 +16,101 @@
          color:#fff; text-align:center; }
   #status { display:inline-block; background:rgba(10,14,20,.72); border-radius:10px; padding:9px 14px;
             font-size:15px; line-height:1.5; }
+  #barWrap { width:min(260px, 70vw); height:6px; margin:10px auto 0; background:rgba(255,255,255,.25);
+             border-radius:3px; overflow:hidden; }
+  #bar { height:100%; width:0%; background:#ffd34d; border-radius:3px; transition:width .2s; }
   #recenter { position:fixed; right:14px; bottom:18px; z-index:11; border:0; border-radius:999px;
               background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;
               padding:11px 16px; }
   #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);
             font-size:11px; pointer-events:none; }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1.0.0/dist/xrextras.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@8thwall/landing-page@1.0.0/dist/landing-page.js"></script>
-<script async crossorigin="anonymous" data-preload-chunks="slam"
-        src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js"></script>
 </head>
 <body>
 <canvas id="camerafeed"></canvas>
-<div id="hud"><span id="status">エンジンを読み込んでいます…</span></div>
+<div id="hud"><span id="status">読み込みの準備をしています…</span><div id="barWrap"><div id="bar"></div></div></div>
 <div id="credit">平面配置テスト／8th Wall エンジン使用</div>
 <button id="recenter" type="button">中心を合わせ直す</button>
 
 <script>
 (function () {
   var statusEl = document.getElementById('status');
+  var barEl = document.getElementById('bar');
+  var barWrap = document.getElementById('barWrap');
   function setStatus(t) { statusEl.textContent = t; }
 
+  /* ---------- preload with progress (warms the HTTP cache for the engine) ---------- */
+  var CDN = 'https://cdn.jsdelivr.net/npm/';
+  var ASSETS = [
+    [CDN + '@8thwall/engine-binary@1/dist/xr.js', 1036695, 'エンジン本体'],
+    [CDN + '@8thwall/engine-binary@1/dist/xr-slam.js', 5538007, '平面認識（SLAM）'],
+    [CDN + '@8thwall/engine-binary@1/dist/resources/media-worker.js', 4995543, '映像処理'],
+    [CDN + '@8thwall/engine-binary@1/dist/resources/semantics-worker.js', 4998145, '映像処理'],
+    [CDN + '@8thwall/engine-binary@1/dist/resources/semantics-model.tflite', 2526160, '認識モデル'],
+    [CDN + 'three@0.128.0/build/three.min.js', 603445, '3D描画'],
+    [CDN + 'three@0.128.0/examples/js/loaders/GLTFLoader.js', 96550, 'モデル読み込み'],
+    [CDN + '@8thwall/xrextras@1.0.0/dist/xrextras.js', 131921, '補助機能'],
+    [CDN + '@8thwall/landing-page@1.0.0/dist/landing-page.js', 120316, '補助機能'],
+    ['hakugindo_1940s.glb', 1151332, '白銀堂モデル']
+  ];
+  var TOTAL = 0, received = ASSETS.map(function () { return 0; });
+  ASSETS.forEach(function (a) { TOTAL += a[1]; });
+  var currentName = '';
+
+  function renderProgress() {
+    var got = 0; received.forEach(function (n) { got += n; });
+    var pct = Math.min(100, Math.floor(got / TOTAL * 100));
+    barEl.style.width = pct + '%';
+    setStatus('読み込み中… ' + pct + '%（' + (got / 1048576).toFixed(1) + ' / ' + (TOTAL / 1048576).toFixed(1) + ' MB）' + (currentName ? '：' + currentName : ''));
+    return pct;
+  }
+
+  function fetchAsset(i) {
+    var a = ASSETS[i];
+    currentName = a[2];
+    return fetch(a[0]).then(function (res) {
+      if (!res.ok || !res.body || !res.body.getReader) { received[i] = a[1]; renderProgress(); return; }
+      var reader = res.body.getReader();
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) { received[i] = a[1]; renderProgress(); return; }
+          received[i] = Math.min(a[1], received[i] + r.value.byteLength);
+          renderProgress();
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function () { received[i] = a[1]; renderProgress(); });
+  }
+
+  function preloadAll() {
+    var next = 0;
+    function worker() {
+      if (next >= ASSETS.length) return Promise.resolve();
+      var i = next++;
+      return fetchAsset(i).then(worker);
+    }
+    return Promise.all([worker(), worker(), worker()]).then(function () {
+      barEl.style.width = '100%';
+    });
+  }
+
+  function loadScript(src, attrs) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      if (attrs) Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  /* ---------- AR scene (same as before) ---------- */
   var HIT_TYPES = ['FEATURE_POINT', 'ESTIMATED_SURFACE', 'DETECTED_SURFACE'];
 
   var sceneModule = function () {
-    var modelGroup = null;   // placed content (positioned at a hit)
-    var reticle = null;      // center-screen surface indicator
-    var modelReady = false;
-    var placed = false;
-    var lastHitOk = false;
-
+    var modelGroup = null, reticle = null, modelReady = false, placed = false, lastHitOk = false;
     function placeAt(x, y) {
       var hits = XR8.XrController.hitTest(x, y, HIT_TYPES);
       if (!hits || !hits.length || !modelGroup) return false;
@@ -60,10 +122,10 @@
       setStatus('置きました。タップで置き直せます。歩き回って追従を見てください。');
       return true;
     }
-
     return {
       name: 'plane-test-scene',
       onStart: function () {
+        barWrap.style.display = 'none';
         var s = XR8.Threejs.xrScene();
         var scene = s.scene, camera = s.camera;
         camera.near = 0.05; camera.far = 200;
@@ -72,7 +134,6 @@
         dir.position.set(3, 6, 2);
         scene.add(dir);
 
-        // Reticle: ring shown where the center of the screen meets a surface.
         reticle = new THREE.Group();
         var ring = new THREE.Mesh(
           new THREE.RingGeometry(0.085, 0.105, 40),
@@ -120,11 +181,7 @@
         };
         canvas.addEventListener('touchstart', onTap, { passive: true });
         canvas.addEventListener('click', onTap);
-
-        document.getElementById('recenter').addEventListener('click', function () {
-          XR8.XrController.recenter();
-        });
-
+        document.getElementById('recenter').addEventListener('click', function () { XR8.XrController.recenter(); });
         XR8.XrController.recenter();
       },
       onUpdate: function () {
@@ -145,7 +202,9 @@
     };
   };
 
+  var started = false;
   var onxrloaded = function () {
+    setStatus('エンジンを起動しています…（カメラ許可の確認が出ます）');
     XR8.addCameraPipelineModules([
       XR8.GlTextureRenderer.pipelineModule(),
       XR8.Threejs.pipelineModule(),
@@ -161,14 +220,35 @@
       allowedDevices: XR8.XrController.device().ANY,
       cameraConfig: { direction: XR8.XrController.camera().BACK }
     });
+    setTimeout(function () {
+      if (!started) setStatus('起動に時間がかかっています。カメラ許可の表示が出ていたら許可してください。出ていない場合は読み直してください。');
+    }, 45000);
   };
 
-  setTimeout(function () {
-    if (!window.XR8) setStatus('エンジンの読み込みに失敗しました。通信環境を確認してください。');
-  }, 15000);
+  /* ---------- boot ---------- */
+  renderProgress();
+  preloadAll().then(function () {
+    setStatus('プログラムを読み込んでいます…');
+    return loadScript(CDN + 'three@0.128.0/build/three.min.js')
+      .then(function () { return loadScript(CDN + 'three@0.128.0/examples/js/loaders/GLTFLoader.js'); })
+      .then(function () { return loadScript(CDN + '@8thwall/xrextras@1.0.0/dist/xrextras.js'); })
+      .then(function () { return loadScript(CDN + '@8thwall/landing-page@1.0.0/dist/landing-page.js'); });
+  }).then(function () {
+    if (window.XR8) { onxrloaded(); return; }
+    window.addEventListener('xrloaded', onxrloaded);
+    return loadScript(CDN + '@8thwall/engine-binary@1/dist/xr.js', {
+      'data-preload-chunks': 'slam', 'crossorigin': 'anonymous', 'async': ''
+    });
+  }).catch(function () {
+    setStatus('読み込みに失敗しました。通信環境を確認して、読み直してください。');
+  });
 
-  if (window.XR8) onxrloaded();
-  else window.addEventListener('xrloaded', onxrloaded);
+  // mark started when the scene's onStart runs (it hides the bar); piggyback on status changes is
+  // unreliable, so approximate: once XR8.run exists and camera starts, XRExtras hides its overlay.
+  var mo = new MutationObserver(function () {
+    if (barWrap.style.display === 'none') { started = true; mo.disconnect(); }
+  });
+  mo.observe(barWrap, { attributes: true, attributeFilter: ['style'] });
 })();
 </script>
 </body>
