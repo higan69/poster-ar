@@ -1424,7 +1424,9 @@ $('#testBtn').addEventListener('click', async () => {
       })
     };
     sendImageConfig(imageTestWin);
-    setStatus('テストを別タブで開きました。的の作成が終わると、別タブのARが始まります。終わったらタブを閉じてください。', 'ok');
+    let tries = 0;
+    const iv = setInterval(() => { tries++; sendImageConfig(imageTestWin); if (tries >= 20) clearInterval(iv); }, 2000);
+    setStatus('的の作成が終わりました。別タブ（ARの画面）に戻るとARが始まります。終わったらタブを閉じてください。', 'ok');
   } catch (e) {
     setStatus('的の作成に失敗しました。別の画像で試してください。', 'ng');
     $('#progWrap').style.display = 'none';
