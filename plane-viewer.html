@@ -12,14 +12,14 @@
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family: sans-serif; }
   #camerafeed { position:fixed; inset:0; width:100%; height:100%; display:block; }
-  #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:10; pointer-events:none;
+  #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:2000; pointer-events:none;
          color:#fff; text-align:center; }
   #status { display:inline-block; background:rgba(10,14,20,.72); border-radius:10px; padding:9px 14px;
             font-size:15px; line-height:1.5; }
   #barWrap { width:min(260px, 70vw); height:6px; margin:10px auto 0; background:rgba(255,255,255,.25);
              border-radius:3px; overflow:hidden; }
   #bar { height:100%; width:0%; background:#ffd34d; border-radius:3px; transition:width .2s; }
-  #recenter { position:fixed; right:14px; bottom:18px; z-index:11; border:0; border-radius:999px;
+  #recenter { position:fixed; right:14px; bottom:18px; z-index:2000; border:0; border-radius:999px;
               background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;
               padding:11px 16px; }
   #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);
@@ -35,18 +35,25 @@
 <script>
 window.__ARCFG = null;
 window.__ARCFG_PROMISE = new Promise(function (res) { window.__cfgResolve = res; });
+function gotConfig(d) {
+  if (!d || !d.objFile || window.__ARCFG) return;
+  window.__ARCFG = {
+    objURL: URL.createObjectURL(d.objFile), objType: d.objType,
+    width: d.width, height: d.height, rotY: d.rotY,
+    animType: d.animType, animSpeed: d.animSpeed, objBytes: d.objFile.size
+  };
+  window.__cfgResolve(window.__ARCFG);
+}
 window.addEventListener('message', function (e) {
   if (e.origin !== location.origin) return;
   var d = e.data || {};
-  if (d.type === 'plane-config' && d.objFile) {
-    window.__ARCFG = {
-      objURL: URL.createObjectURL(d.objFile), objType: d.objType,
-      width: d.width, height: d.height, rotY: d.rotY,
-      animType: d.animType, animSpeed: d.animSpeed, objBytes: d.objFile.size
-    };
-    window.__cfgResolve(window.__ARCFG);
-  }
+  if (d.type === 'plane-config') gotConfig(d);
 });
+var bc = null;
+try {
+  bc = new BroadcastChannel('poster-ar-plane');
+  bc.onmessage = function (e) { var d = e.data || {}; if (d.type === 'plane-config') gotConfig(d); };
+} catch (err) {}
 (function () {
   var st = document.getElementById('status');
   if (st) st.textContent = 'エディタと接続しています…';
@@ -54,6 +61,7 @@ window.addEventListener('message', function (e) {
     if (!window.__ARCFG && st) st.textContent = 'エディタから開いてください。このページ単独では使えません。';
   }, 15000);
   if (window.opener) { try { window.opener.postMessage({ type: 'plane-viewer-ready' }, location.origin); } catch (e) {} }
+  if (bc) { try { bc.postMessage({ type: 'plane-viewer-ready' }); } catch (e) {} }
 })();
 </script>
 <script>
@@ -189,6 +197,7 @@ function main() {
       name: 'plane-viewer-scene',
       onStart: function () {
         barWrap.style.display = 'none';
+        setStatus('シーンを開始しています…');
         startT = performance.now() / 1000;
         var s = XR8.Threejs.xrScene();
         var scene = s.scene, camera = s.camera;
