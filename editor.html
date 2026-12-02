@@ -110,6 +110,7 @@
     <button data-type="image">画像</button>
     <button data-type="model">3Dモデル（GLB）</button>
     <button data-type="splat">3DGS（スプラット）</button>
+    <button data-type="psd">PSD展開</button>
   </div>
   <div class="row" id="objBar" style="align-items:center; margin:2px 0 6px">
     <span style="font-weight:700; font-size:13.5px">オブジェクト：</span>
@@ -162,6 +163,8 @@
   <div class="ctl"><span id="posXLabel">左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
   <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><span class="val" id="posYVal">0.00</span></div>
   <div class="ctl"><span id="posZLabel">手前へ</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
+  <div class="ctl" id="psdRow" style="display:none"><span>レイヤー間隔</span><input type="range" id="psdSpacing" min="0" max="0.15" step="0.005" value="0.02"><span class="val" id="psdSpacingVal">0.02</span></div>
+  <div class="ctl" id="psdRevRow" style="display:none"><span>重なりを逆にする</span><input type="checkbox" id="psdRev"></div>
 
   <div class="ctlgroup">サイズ</div>
   <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><span class="val" id="sizeVal">1.00</span></div>
@@ -237,6 +240,7 @@ const S = {
   targetFile: null, targetURL: null, targetW: 0, targetH: 0,
   objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null,
   behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null,
+  psdSpacing: {}, psdRev: {}, psdSeq: 0,
   mindBlob: null, mindFor: null, compiling: false,
   mode: 'image'
 };
@@ -295,7 +299,7 @@ function defaultUI() {
   return { posX: '0', posY: '0', posZ: '0', size: '1', rotX: '0', rotY: '0', rotZ: '0', animType: 'none', animSpeed: 'normal', flipSplat: true };
 }
 function newObj() {
-  return { objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null, behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, ui: { image: defaultUI(), plane: defaultUI() } };
+  return { objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null, behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, psd: null, ui: { image: defaultUI(), plane: defaultUI() } };
 }
 let objs = [newObj()];
 let cur = 0;
@@ -365,6 +369,7 @@ function syncObjPanel() {
     $('#objThumbs').style.display = 'none';
   }
   syncBehaviorUI();
+  syncPsdUI();
 }
 function activateObj(i, skipStash) {
   if (!skipStash) stashObj();
@@ -489,6 +494,7 @@ async function onTargetFile(f) {
 }
 
 async function onObjFile(f) {
+  if (S.objType === 'psd') { await importPsd(f); return; }
   if (S.objURL) URL.revokeObjectURL(S.objURL);
   S.objFile = f;
   S.objURL = URL.createObjectURL(f);
@@ -588,13 +594,128 @@ function onAudioFile(f) {
 }
 wireDrop($('#audioDrop'), $('#audioFile'), onAudioFile);
 
+/* ---------- PSD layer expansion ---------- */
+const AGPSD_URL = 'https://cdn.jsdelivr.net/npm/ag-psd@34.2.3/+esm';
+function syncPsdUI() {
+  const o = objs[cur];
+  const has = !!(o && o.psd);
+  $('#psdRow').style.display = has ? 'flex' : 'none';
+  $('#psdRevRow').style.display = has ? 'flex' : 'none';
+  if (has) {
+    const v = S.psdSpacing[o.psd.group] != null ? S.psdSpacing[o.psd.group] : 0.02;
+    $('#psdSpacing').value = v;
+    $('#psdSpacingVal').textContent = $('#psdSpacing').value;
+    $('#psdRev').checked = !!S.psdRev[o.psd.group];
+  }
+}
+function applyPsdSpacing(group) {
+  const members = objs.filter((o) => o.psd && o.psd.group === group)
+    .slice().sort((a, b) => a.psd.index - b.psd.index);
+  if (!members.length) return;
+  const sp = S.psdSpacing[group] != null ? S.psdSpacing[group] : 0.02;
+  const rev = !!S.psdRev[group];
+  const n = members.length;
+  stashObj();
+  ['image', 'plane'].forEach((mode) => {
+    const base = Math.min.apply(null, members.map((o) => parseFloat(o.ui[mode].posZ) || 0));
+    members.forEach((o, k) => {
+      const eff = rev ? (n - 1 - k) : k;
+      o.ui[mode].posZ = String(Math.round((base + eff * sp) * 1000) / 1000);
+    });
+  });
+  loadUI(objs[cur].ui[S.mode]);
+  syncPosRows();
+  updatePreview();
+}
+$('#psdSpacing').addEventListener('input', () => {
+  const o = objs[cur];
+  if (!o || !o.psd) return;
+  S.psdSpacing[o.psd.group] = parseFloat($('#psdSpacing').value);
+  $('#psdSpacingVal').textContent = $('#psdSpacing').value;
+  applyPsdSpacing(o.psd.group);
+});
+$('#psdRev').addEventListener('change', () => {
+  const o = objs[cur];
+  if (!o || !o.psd) return;
+  S.psdRev[o.psd.group] = $('#psdRev').checked;
+  applyPsdSpacing(o.psd.group);
+});
+async function importPsd(f) {
+  setStatus('PSDを読み込んでいます…');
+  try {
+    if (!window.__agPsd) window.__agPsd = await import(AGPSD_URL);
+    const buf = await f.arrayBuffer();
+    const psd = window.__agPsd.readPsd(buf, { skipCompositeImageData: true, skipThumbnail: true });
+    const docW = psd.width, docH = psd.height;
+    const leaves = [];
+    const walk = (list) => { (list || []).forEach((l) => {
+      if (l.children) { walk(l.children); return; }
+      if (l.hidden) return;
+      if (!l.canvas || !l.canvas.width || !l.canvas.height) return;
+      leaves.push(l);
+    }); };
+    walk(psd.children);
+    if (!leaves.length) { setStatus('PSDからレイヤー画像を取り出せませんでした。統合済みのPSDでは展開できません。', 'err'); return; }
+    // ag-psd children order is bottom -> top; index 0 = back layer
+    const slots = 6 - (objs.length - 1);
+    let layerSets = leaves.map((l) => [l]);
+    if (leaves.length > slots) {
+      const extra = leaves.length - slots;
+      layerSets = [leaves.slice(0, extra + 1)].concat(leaves.slice(extra + 1).map((l) => [l]));
+    }
+    const scale = Math.min(1, 1600 / Math.max(docW, docH));
+    const group = 'g' + (++S.psdSeq);
+    const files = [];
+    for (const set of layerSets) {
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(docW * scale));
+      cv.height = Math.max(1, Math.round(docH * scale));
+      const ctx = cv.getContext('2d');
+      set.forEach((l) => { ctx.drawImage(l.canvas, (l.left || 0) * scale, (l.top || 0) * scale, l.canvas.width * scale, l.canvas.height * scale); });
+      const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+      const nm = set.length > 1 ? 'psd-merged.png' : ((set[0].name || 'layer').replace(/[\\/:*?"<>|]/g, '_') + '.png');
+      files.push({ file: new File([blob], nm, { type: 'image/png' }), w: cv.width, h: cv.height });
+    }
+    stashObj();
+    const startIdx = cur;
+    files.forEach((fd, k) => {
+      let o;
+      if (k === 0) { o = objs[startIdx]; }
+      else { o = newObj(); objs.splice(startIdx + k, 0, o); }
+      if (o.objURL) URL.revokeObjectURL(o.objURL);
+      o.objType = 'image'; o.objFile = fd.file; o.objURL = URL.createObjectURL(fd.file);
+      o.objW = fd.w; o.objH = fd.h; o.objBytes = null;
+      o.behavior = 'none'; o.clipOnce = ''; o.clipLoop = ''; o.clips = [];
+      o.audioFile = null; o.audioURL = null;
+      o.psd = { group, index: k };
+      o.ui.image = defaultUI(); o.ui.plane = defaultUI();
+      o.ui.image.size = '1'; o.ui.plane.size = '1';
+    });
+    S.psdSpacing[group] = 0.02;
+    S.psdRev[group] = false;
+    cur = startIdx;
+    const o0 = objs[cur];
+    S.objType = o0.objType; S.objFile = o0.objFile; S.objURL = o0.objURL;
+    S.objW = o0.objW; S.objH = o0.objH; S.objBytes = o0.objBytes;
+    S.behavior = 'none'; S.clipOnce = ''; S.clipLoop = ''; S.clips = [];
+    S.audioFile = null; S.audioURL = null;
+    loadUI(o0.ui[S.mode]);
+    syncPosRows(); syncObjPanel(); refreshObjBar(); refreshButtons(); updatePreview();
+    applyPsdSpacing(group);
+    setStatus('PSDを ' + files.length + ' 枚のレイヤーに展開しました' + (leaves.length > files.length ? '（下のレイヤーは1枚にまとめました）' : '') + '。間隔は手順③の「レイヤー間隔」で調整できます。', 'ok');
+  } catch (e) {
+    setStatus('PSDの読み込みに失敗しました：' + (e && e.message ? e.message : e), 'err');
+  }
+}
+
 /* ---------- object type tabs ---------- */
-const ACCEPT = { video: 'video/*', image: 'image/*', model: '.glb,model/gltf-binary', splat: '.ply,.spz,.splat,.ksplat' };
+const ACCEPT = { video: 'video/*', image: 'image/*', model: '.glb,model/gltf-binary', splat: '.ply,.spz,.splat,.ksplat', psd: '.psd' };
 const DROP_TXT = {
   video: 'クリックして動画を選ぶ（またはドロップ）',
   image: 'クリックして画像を選ぶ（またはドロップ）',
   model: 'クリックしてGLBファイルを選ぶ（またはドロップ）',
-  splat: 'クリックしてスプラットファイル（.spz / .ply / .splat）を選ぶ（またはドロップ）'
+  splat: 'クリックしてスプラットファイル（.spz / .ply / .splat）を選ぶ（またはドロップ）',
+  psd: 'クリックしてPSDファイルを選ぶ（レイヤーごとに展開します）'
 };
 $('#objTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-type]');
