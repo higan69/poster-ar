@@ -468,9 +468,18 @@ async function renderSplatPreview(placeholder) {
     const holder = new THREE.Group();
     holder.add(inner);
     scene.add(holder);
+    // Frame the camera to the splat's bounding box, like the GLB preview:
+    // a fixed camera let wide scans overflow the canvas and look cropped.
+    splat.updateMatrix();
+    inner.updateMatrix();
+    const m = new THREE.Matrix4().multiplyMatrices(inner.matrix, splat.matrix);
+    const wb = box.clone().applyMatrix4(m);
+    const c2 = wb.getCenter(new THREE.Vector3());
+    const s2 = wb.getSize(new THREE.Vector3());
+    const r = Math.max(s2.x, s2.y, s2.z) || 1;
     const cam = new THREE.PerspectiveCamera(40, W / H, 0.01, 100);
-    cam.position.set(0, 0, 1.6);
-    cam.lookAt(0, 0, 0);
+    cam.position.set(c2.x + r * 0.62, c2.y + r * 0.38, c2.z + r * 1.35);
+    cam.lookAt(c2);
     if (!document.body.contains(placeholder)) { renderer.dispose(); return; }
     placeholder.replaceWith(renderer.domElement);
     if (pvSplat) pvSplat.renderer.dispose();
