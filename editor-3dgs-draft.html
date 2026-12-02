@@ -546,6 +546,18 @@ async function ensureMind() {
 }
 
 /* ---------- standalone viewer generation (used for both test and export) ---------- */
+const THREE_SHIM_SRC = `// three.js shim for MindAR 1.2.5.
+// MindAR imports "sRGBEncoding" from three, but that name was removed
+// from three after r160. Without it the module fails to load and the
+// AR viewer never starts (black screen, no camera prompt).
+// This file re-exports three 0.185 and adds the missing name back.
+// MindAR only assigns it to renderer.outputEncoding, which no longer
+// exists in modern three (outputColorSpace defaults to 'srgb'), so
+// the value only needs to exist.
+export * from 'https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js';
+import { SRGBColorSpace } from 'https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js';
+export const sRGBEncoding = SRGBColorSpace;`;
+
 function buildViewer(mindURL, objURL, targetURL) {
   const st = settings();
   const cfg = JSON.stringify({
@@ -571,7 +583,7 @@ function buildViewer(mindURL, objURL, targetURL) {
 '  #err { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; color:#fff; text-align:center; background:rgba(0,0,0,.7); font-size:15px; line-height:1.6; padding:20px; }\n' +
 '</style>\n' +
 '<script type="importmap">\n{ "imports": {\n' +
-'  "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js",\n' +
+'  "three": "./three-shim.js",\n' +
 '  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/",\n' +
 '  "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js",\n' +
 '  "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"\n} }\n<\/script>\n</head>\n<body>\n' +
@@ -691,6 +703,7 @@ $('#exportBtn').addEventListener('click', async () => {
     const objName = S.objType === 'model' ? 'model.glb' : (S.objType === 'splat' ? 'model.' + extOf(S.objFile) : 'overlay.' + extOf(S.objFile));
     const zip = new JSZip();
     zip.file('index.html', buildViewer('./targets.mind', './' + objName, './' + targetName));
+    zip.file('three-shim.js', THREE_SHIM_SRC);
     zip.file('targets.mind', mind);
     zip.file(targetName, S.targetFile);
     zip.file(objName, S.objFile);
