@@ -111,6 +111,13 @@
     <button data-type="model">3Dモデル（GLB）</button>
     <button data-type="splat">3DGS（スプラット）</button>
   </div>
+  <div class="row" id="objBar" style="align-items:center; margin:2px 0 6px">
+    <span style="font-weight:700; font-size:13.5px">オブジェクト：</span>
+    <span id="objChips" class="tabs" style="margin-bottom:0"></span>
+    <button class="act ghost" id="objAdd" type="button" style="padding:7px 14px; font-size:13px">＋ 追加</button>
+    <button class="act ghost" id="objDel" type="button" style="padding:7px 14px; font-size:13px">選択中を削除</button>
+  </div>
+  <p class="note" style="margin:0 0 10px">オブジェクトは最大6つまで重ねられます。③の位置・サイズ・向き・アニメーションは、選択中のオブジェクトごとに設定できます。プレビューに出るのは選択中のオブジェクトだけです。</p>
   <p class="note" id="planeSplatNote" style="display:none; color:#b91c1c; font-weight:700">平面モードでは3DGS（スプラット）は使えません。動画・画像・3Dモデルを選んでください。</p>
   <div id="splatOpts" style="display:none; margin-bottom:12px; font-size:13px;">
     <label><input type="checkbox" id="flipSplat" checked> スプラットの向き反転（ふつうはこのまま。上下が逆に見えたら外す）</label>
@@ -130,12 +137,12 @@
 <section>
   <h2><span class="no">3</span>位置・サイズ・向き</h2>
   <p class="desc">下のプレビューで見ながら調整します。プレビューは印刷物を斜めから見た疑似3D表示で、奥行き（手前へ）と傾きも目安として分かります。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
-  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。置く場所はARの中でタップして決めます。3Dモデルは前後の傾き・面の回転も効きます。</p>
+  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。左右のずれ・前後のずれは、タップした場所を基準にオブジェクトをずらします（複数オブジェクトの並びの調整にも使えます）。置く場所はARの中でタップして決めます。3Dモデルは前後の傾き・面の回転も効きます。</p>
 
   <div class="ctlgroup">位置</div>
-  <div class="ctl imgOnly"><span>左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
+  <div class="ctl"><span id="posXLabel">左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
   <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><span class="val" id="posYVal">0.00</span></div>
-  <div class="ctl imgOnly"><span>手前へ</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
+  <div class="ctl"><span id="posZLabel">手前へ</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
 
   <div class="ctlgroup">サイズ</div>
   <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><span class="val" id="sizeVal">1.00</span></div>
@@ -186,6 +193,7 @@
   <h2><span class="no">4</span><span id="step4Title">的の作成・テスト・書き出し</span></h2>
   <p class="desc" id="step4Desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
   <p class="note" id="planeStep4Note" style="display:none">平面モードでは「的」は不要です。ARテストは別タブで開きます（センサー許可の都合です）。</p>
+  <p class="note" id="objMissingNote" style="display:none; color:#b91c1c; font-weight:700"></p>
   <div class="row">
     <button class="act" id="testBtn" disabled>ARテスト</button>
     <button class="act ghost" id="exportBtn" disabled>書き出す（ZIP）</button>
@@ -210,9 +218,7 @@ const S = {
   targetFile: null, targetURL: null, targetW: 0, targetH: 0,
   objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null,
   mindBlob: null, mindFor: null, compiling: false,
-  mode: 'image',
-  savedImg: { size: '1', posY: '0', rotY: '0', rotX: '0', rotZ: '0' },
-  savedPlane: { size: '1', posY: '0', rotY: '0', rotX: '0', rotZ: '0' }
+  mode: 'image'
 };
 
 const PRESETS = {
@@ -243,12 +249,20 @@ function setStatus(msg, cls) {
 }
 
 function refreshButtons() {
+  const missing = [];
+  objs.forEach((o, i) => { const has = (i === cur) ? !!S.objFile : !!o.objFile; if (!has) missing.push(i + 1); });
+  const anySplat = objs.some((o, i) => ((i === cur) ? S.objType : o.objType) === 'splat');
   let ok;
-  if (S.mode === 'plane') ok = !!(S.objFile && S.objType !== 'splat');
-  else ok = !!(S.targetFile && S.objFile);
+  if (S.mode === 'plane') ok = missing.length === 0 && !anySplat;
+  else ok = !!S.targetFile && missing.length === 0;
   ok = ok && !S.compiling;
   $('#testBtn').disabled = !ok;
   $('#exportBtn').disabled = !ok;
+  const mn = $('#objMissingNote');
+  if (missing.length) {
+    mn.style.display = 'block';
+    mn.textContent = 'オブジェクト' + missing.join('・') + 'にファイルが選ばれていません。②で選んでください（テスト・書き出しは全オブジェクトにファイルが必要です）。';
+  } else mn.style.display = 'none';
   $('#planeSplatNote').style.display = (S.mode === 'plane' && S.objType === 'splat') ? 'block' : 'none';
   syncRotRows();
 }
@@ -256,16 +270,108 @@ function refreshButtons() {
 const IMG_ZIP_NOTE = '書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。';
 const PLANE_ZIP_NOTE = '書き出したZIPの中身（index.html と動画／画像／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。平面認識のエンジン（約20MB）は開くときにCDNから読み込むので、初回は少し時間がかかります（読み込み量が％で表示されます）。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。';
 
-function snapSliders() { return { size: $('#size').value, posY: $('#posY').value, rotY: $('#rotY').value, rotX: $('#rotX').value, rotZ: $('#rotZ').value }; }
-function loadSliders(s) {
-  $('#size').value = s.size; $('#posY').value = s.posY; $('#rotY').value = s.rotY;
-  $('#rotX').value = s.rotX || '0'; $('#rotZ').value = s.rotZ || '0';
-  $('#sizeVal').textContent = parseFloat(s.size).toFixed(2);
-  $('#posYVal').textContent = parseFloat(s.posY).toFixed(2);
-  $('#rotYVal').textContent = s.rotY + '°';
-  $('#rotXVal').textContent = (s.rotX || '0') + '°';
-  $('#rotZVal').textContent = (s.rotZ || '0') + '°';
+function defaultUI() {
+  return { posX: '0', posY: '0', posZ: '0', size: '1', rotX: '0', rotY: '0', rotZ: '0', animType: 'none', animSpeed: 'normal', flipSplat: true };
 }
+function newObj() {
+  return { objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null, ui: { image: defaultUI(), plane: defaultUI() } };
+}
+let objs = [newObj()];
+let cur = 0;
+
+function snapUI() {
+  return {
+    posX: $('#posX').value, posY: $('#posY').value, posZ: $('#posZ').value, size: $('#size').value,
+    rotX: $('#rotX').value, rotY: $('#rotY').value, rotZ: $('#rotZ').value,
+    animType: $('#animType').value, animSpeed: $('#animSpeed').value,
+    flipSplat: !!document.querySelector('#flipSplat')?.checked
+  };
+}
+function loadUI(u) {
+  $('#posX').value = u.posX; $('#posY').value = u.posY; $('#posZ').value = u.posZ; $('#size').value = u.size;
+  $('#rotX').value = u.rotX; $('#rotY').value = u.rotY; $('#rotZ').value = u.rotZ;
+  $('#posXVal').textContent = parseFloat(u.posX).toFixed(2);
+  $('#posYVal').textContent = parseFloat(u.posY).toFixed(2);
+  $('#posZVal').textContent = parseFloat(u.posZ).toFixed(2);
+  $('#sizeVal').textContent = parseFloat(u.size).toFixed(2);
+  $('#rotXVal').textContent = u.rotX + '°';
+  $('#rotYVal').textContent = u.rotY + '°';
+  $('#rotZVal').textContent = u.rotZ + '°';
+  $('#animType').value = u.animType;
+  $('#animSpeed').value = u.animSpeed;
+  const fs = $('#flipSplat'); if (fs) fs.checked = !!u.flipSplat;
+}
+function stashObj() {
+  const o = objs[cur];
+  o.objType = S.objType; o.objFile = S.objFile; o.objURL = S.objURL;
+  o.objW = S.objW; o.objH = S.objH; o.objBytes = S.objBytes;
+  o.ui[S.mode] = snapUI();
+}
+function objCfg(o, mode) {
+  const ui = o.ui[mode];
+  const ext = (o.objFile && o.objType === 'splat') ? (o.objFile.name.split('.').pop() || '').toLowerCase() : '';
+  return {
+    type: o.objType, url: null, bytes: o.objFile ? o.objFile.size : 0,
+    posX: parseFloat(ui.posX) || 0, posY: parseFloat(ui.posY) || 0, posZ: parseFloat(ui.posZ) || 0,
+    size: parseFloat(ui.size) || 1,
+    rotX: parseFloat(ui.rotX) || 0, rotY: parseFloat(ui.rotY) || 0, rotZ: parseFloat(ui.rotZ) || 0,
+    flipSplat: !!ui.flipSplat, objW: o.objW, objH: o.objH,
+    animType: ui.animType, animSpeed: ANIM_SPEED_NUM[ui.animSpeed] || 1,
+    splatType: ({ ply: 'PLY', spz: 'SPZ', splat: 'SPLAT', ksplat: 'KSPLAT' })[ext] || 'SPZ'
+  };
+}
+function syncObjPanel() {
+  document.querySelectorAll('#objTabs button').forEach((b) => b.classList.toggle('on', b.dataset.type === S.objType));
+  $('#splatOpts').style.display = (S.objType === 'splat') ? 'block' : 'none';
+  $('#objFile').accept = ACCEPT[S.objType];
+  $('#objFile').value = '';
+  const v = $('#objVideo'), im = $('#objImg');
+  v.style.display = 'none'; im.style.display = 'none';
+  if (S.objFile) {
+    $('#objDropTxt').innerHTML = '選択中：<span class="fname"></span>';
+    $('#objDropTxt .fname').textContent = S.objFile.name;
+    $('#objThumbs').style.display = 'flex';
+    if (S.objType === 'video') { v.src = S.objURL; v.style.display = 'block'; v.play().catch(() => {}); $('#objMeta').textContent = '動画： ' + S.objW + ' × ' + S.objH + ' px'; }
+    else if (S.objType === 'image') { im.src = S.objURL; im.style.display = 'block'; $('#objMeta').textContent = '画像： ' + S.objW + ' × ' + S.objH + ' px'; }
+    else if (S.objType === 'splat') { $('#objMeta').textContent = '3DGSスプラット： ' + (S.objFile.size / 1048576).toFixed(1) + ' MB'; }
+    else { $('#objMeta').textContent = '3Dモデル（GLB）： ' + Math.round(S.objFile.size / 1024) + ' KB'; }
+  } else {
+    $('#objDropTxt').textContent = DROP_TXT[S.objType];
+    $('#objThumbs').style.display = 'none';
+  }
+}
+function activateObj(i, skipStash) {
+  if (!skipStash) stashObj();
+  cur = i;
+  const o = objs[cur];
+  S.objType = o.objType; S.objFile = o.objFile; S.objURL = o.objURL;
+  S.objW = o.objW; S.objH = o.objH; S.objBytes = o.objBytes;
+  loadUI(o.ui[S.mode]);
+  syncObjPanel();
+  refreshObjBar();
+  updatePreview();
+  refreshButtons();
+}
+const TYPE_LABEL = { video: '動画', image: '画像', model: '3Dモデル', splat: '3DGS' };
+function refreshObjBar() {
+  const wrap = $('#objChips');
+  wrap.innerHTML = '';
+  objs.forEach((o, i) => {
+    const t = (i === cur) ? S.objType : o.objType;
+    const f = (i === cur) ? S.objFile : o.objFile;
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (i === cur) b.className = 'on';
+    b.textContent = (i + 1) + '：' + (f ? (f.name.length > 16 ? f.name.slice(0, 16) + '…' : f.name) : TYPE_LABEL[t] + '（未選択）');
+    b.addEventListener('click', () => { if (cur !== i) activateObj(i); });
+    wrap.appendChild(b);
+  });
+  $('#objAdd').disabled = objs.length >= 6;
+  $('#objDel').style.display = objs.length > 1 ? '' : 'none';
+}
+$('#objAdd').addEventListener('click', () => { if (objs.length >= 6) return; objs.push(newObj()); activateObj(objs.length - 1); });
+$('#objDel').addEventListener('click', () => { if (objs.length <= 1) return; objs.splice(cur, 1); activateObj(Math.min(cur, objs.length - 1), true); });
+
 function syncRotRows() {
   const show = S.mode === 'image' || (S.mode === 'plane' && S.objType === 'model');
   document.querySelectorAll('.rotRow').forEach((el) => { el.style.display = show ? '' : 'none'; });
@@ -294,22 +400,24 @@ function applyMode() {
   $('#pvNote').textContent = plane
     ? 'プレビューは目安です。実際の置き場所はARの中でタップして決めます。'
     : 'プレビューは斜めから見た疑似3D表示です（位置・奥行き・傾きの目安）。';
-  const size = $('#size'), posY = $('#posY');
-  if (plane) { size.min = '0.2'; size.max = '5'; size.step = '0.05'; posY.min = '0'; posY.max = '2'; }
-  else { size.min = '0.1'; size.max = '2'; size.step = '0.05'; posY.min = '-0.8'; posY.max = '0.8'; }
+  const size = $('#size'), posY = $('#posY'), posX = $('#posX'), posZ = $('#posZ');
+  if (plane) { size.min = '0.2'; size.max = '5'; size.step = '0.05'; posY.min = '0'; posY.max = '2'; posX.min = '-2'; posX.max = '2'; posZ.min = '-2'; posZ.max = '2'; }
+  else { size.min = '0.1'; size.max = '2'; size.step = '0.05'; posY.min = '-0.8'; posY.max = '0.8'; posX.min = '-0.5'; posX.max = '0.5'; posZ.min = '0'; posZ.max = '0.5'; }
   $('#sizeLabel').textContent = plane ? '幅（m）' : '大きさ';
   $('#posYLabel').textContent = plane ? '地面からの高さ' : '上下';
+  $('#posXLabel').textContent = plane ? '左右のずれ（m）' : '左右';
+  $('#posZLabel').textContent = plane ? '前後のずれ（m）' : '手前へ';
   refreshButtons();
 }
 
 document.querySelectorAll('#modeTabs button').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (S.mode === btn.dataset.mode) return;
-    if (S.mode === 'image') S.savedImg = snapSliders(); else S.savedPlane = snapSliders();
+    objs[cur].ui[S.mode] = snapUI();
     S.mode = btn.dataset.mode;
     document.querySelectorAll('#modeTabs button').forEach((b) => b.classList.toggle('on', b === btn));
     applyMode();
-    loadSliders(S.mode === 'image' ? S.savedImg : S.savedPlane);
+    loadUI(objs[cur].ui[S.mode]);
     updatePreview();
   });
 });
@@ -383,6 +491,7 @@ async function onObjFile(f) {
   $('#objThumbs').style.display = 'flex';
   updatePreview();
   refreshButtons();
+  refreshObjBar();
 }
 
 wireDrop($('#targetDrop'), $('#targetFile'), onTargetFile);
@@ -409,6 +518,7 @@ $('#objTabs').addEventListener('click', (e) => {
   $('#objThumbs').style.display = 'none';
   updatePreview();
   refreshButtons();
+  refreshObjBar();
 });
 
 /* ---------- sliders + 2D preview ---------- */
@@ -698,16 +808,12 @@ export * from 'https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js'
 import { SRGBColorSpace } from 'https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js';
 export const sRGBEncoding = SRGBColorSpace;`;
 
-function buildViewer(mindURL, objURL, targetURL) {
-  const st = settings();
-  const cfg = JSON.stringify({
-    posX: st.posX, posY: st.posY, posZ: st.posZ, size: st.size,
-    rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, flipSplat: st.flipSplat, objW: st.objW, objH: st.objH,
-    animType: st.animType, animSpeed: ANIM_SPEED_NUM[st.animSpeed] || 1
-  });
-  const p = st.preset;
-  const splatExt = (S.objFile && S.objType === 'splat') ? (S.objFile.name.split('.').pop() || '').toLowerCase() : '';
-  const splatType = ({ ply: 'PLY', spz: 'SPZ', splat: 'SPLAT', ksplat: 'KSPLAT' })[splatExt] || 'SPZ';
+function buildViewer(mindURL, objURLs, targetURL) {
+  const p = PRESETS[$('#stability').value];
+  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'image'); c.url = objURLs[i]; return c; });
+  const hasVideo = cfgs.some((c) => c.type === 'video');
+  const videosHTML = cfgs.map((c, i) => c.type === 'video'
+    ? '<video class="objVideo" id="vid' + i + '" src="' + c.url + '" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>\n' : '').join('');
   return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
 '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">\n' +
 '<title>ポスターAR</title>\n<style>\n' +
@@ -719,7 +825,7 @@ function buildViewer(mindURL, objURL, targetURL) {
 '  #scan-guide .frame { border:2px solid rgba(255,255,255,.85); border-radius:10px; padding:14px 18px; background:rgba(0,0,0,.45); max-width:78vw; }\n' +
 '  #scan-guide img { width:34vw; max-width:170px; border-radius:4px; display:block; margin:0 auto 10px; }\n' +
 '  #scan-guide p { margin:0; font-size:15px; line-height:1.6; }\n' +
-'  #posterVideo { position:fixed; right:0; bottom:0; width:2px; height:2px; opacity:0.01; z-index:1; pointer-events:none; }\n' +
+'  .objVideo { position:fixed; right:0; bottom:0; width:2px; height:2px; opacity:0.01; z-index:1; pointer-events:none; }\n' +
 '  #play-btn { position:fixed; left:50%; bottom:9%; transform:translateX(-50%); z-index:40; display:none; font-size:16px; padding:12px 26px; border:none; border-radius:999px; background:#e60012; color:#fff; }\n' +
 '  #sound-btn { position:fixed; right:14px; bottom:18px; z-index:45; font-size:14px; font-weight:700; padding:11px 16px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; }\n' +
 '  #err { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; color:#fff; text-align:center; background:rgba(0,0,0,.7); font-size:15px; line-height:1.6; padding:20px; }\n' +
@@ -734,19 +840,18 @@ function buildViewer(mindURL, objURL, targetURL) {
 '<div id="scan-guide"><div class="frame"><img src="' + targetURL + '" alt=""><p>この印刷物全体が映るように<br>カメラを向けてください</p></div></div>\n' +
 '<div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>\n' +
 '<button id="play-btn">▶ タップで開始</button>\n' +
-(S.objType === 'video' ? '<button id="sound-btn">音声：オフ</button>\n' : '') +
-(S.objType === 'video' ? '<video id="posterVideo" src="' + objURL + '" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>\n' : '') +
+(hasVideo ? '<button id="sound-btn">音声：オフ</button>\n' : '') +
+videosHTML +
 '<script type="module">\n' +
 "import * as THREE from 'three';\n" +
 "import { MindARThree } from 'mindar-image-three';\n" +
 "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\n" +
-'var SETTINGS = ' + cfg + ';\n' +
-"var OBJ_TYPE = '" + S.objType + "';\n" +
+'var OBJS = ' + JSON.stringify(cfgs) + ';\n' +
 "var guide = document.querySelector('#scan-guide');\n" +
 "var playBtn = document.querySelector('#play-btn');\n" +
 "var errBox = document.querySelector('#err');\n" +
-"var video = document.querySelector('#posterVideo');\n" +
-'function tryPlayPoster() { if (!video) return; var p = video.play(); if (p !== undefined) { p.then(function () { if (!camStuck) playBtn.style.display = "none"; }).catch(function () {}); } }\n' +
+'var videos = Array.prototype.slice.call(document.querySelectorAll(".objVideo"));\n' +
+'function tryPlayPoster() { videos.forEach(function (v) { var p = v.play(); if (p !== undefined) { p.then(function () { if (!camStuck) playBtn.style.display = "none"; }).catch(function () {}); } }); }\n' +
 'var mindarThree = new MindARThree({\n' +
 "  container: document.querySelector('#container'),\n" +
 "  imageTargetSrc: '" + mindURL + "',\n" +
@@ -757,65 +862,69 @@ function buildViewer(mindURL, objURL, targetURL) {
 'scene.add(new THREE.AmbientLight(0xffffff, 1.4));\n' +
 'var dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(1, 2, 3); scene.add(dl);\n' +
 'var anchor = mindarThree.addAnchor(0);\n' +
-'var holder = new THREE.Group();\n' +
-'holder.position.set(SETTINGS.posX, SETTINGS.posY, SETTINGS.posZ);\n' +
-'holder.rotation.set(THREE.MathUtils.degToRad(SETTINGS.rotX), THREE.MathUtils.degToRad(SETTINGS.rotY), THREE.MathUtils.degToRad(SETTINGS.rotZ));\n' +
-'anchor.group.add(holder);\n' +
-'var animG = new THREE.Group();\n' +
-'holder.add(animG);\n' +
-'var mixer = null;\n' +
-'if (OBJ_TYPE === "splat") {\n' +
-"  import('@sparkjsdev/spark').then(async function (Spark) {\n" +
-'    var spark = new Spark.SparkRenderer({ renderer: renderer });\n' +
-'    scene.add(spark);\n' +
-"    var splat = new Spark.SplatMesh({ url: '" + objURL + "', fileType: Spark.SplatFileType." + splatType + " });\n" +
-'    await splat.initialized;\n' +
-'    var box = splat.getBoundingBox();\n' +
-'    var sizeV = box.getSize(new THREE.Vector3());\n' +
-'    var center = box.getCenter(new THREE.Vector3());\n' +
-'    var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;\n' +
-'    var inner = new THREE.Group();\n' +
-'    inner.add(splat);\n' +
-'    if (SETTINGS.flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, box.max.z); }\n' +
-'    else { splat.position.set(-center.x, -center.y, -box.min.z); }\n' +
-'    inner.scale.setScalar(SETTINGS.size / maxDim);\n' +
-'    animG.add(inner);\n' +
-'  });\n' +
-'}\n' +
-'if (OBJ_TYPE === "video" || OBJ_TYPE === "image") {\n' +
-'  var tex;\n' +
-'  if (OBJ_TYPE === "video") { tex = new THREE.VideoTexture(video); }\n' +
-"  else { tex = new THREE.TextureLoader().load('" + objURL + "'); }\n" +
-'  tex.colorSpace = THREE.SRGBColorSpace;\n' +
-'  var aspect = (SETTINGS.objW > 0 && SETTINGS.objH > 0) ? SETTINGS.objH / SETTINGS.objW : 1;\n' +
-'  var mesh = new THREE.Mesh(new THREE.PlaneGeometry(SETTINGS.size, SETTINGS.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: OBJ_TYPE === "image" }));\n' +
-'  animG.add(mesh);\n' +
-'} else if (OBJ_TYPE === "model") {\n' +
-"  new GLTFLoader().load('" + objURL + "', function (gltf) {\n" +
-'    var obj = gltf.scene;\n' +
-'    var box = new THREE.Box3().setFromObject(obj);\n' +
-'    var sizeV = box.getSize(new THREE.Vector3());\n' +
-'    var center = box.getCenter(new THREE.Vector3());\n' +
-'    var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;\n' +
-'    obj.position.set(-center.x, -center.y, -box.min.z);\n' +
-'    var inner = new THREE.Group();\n' +
-'    inner.add(obj);\n' +
-'    if (SETTINGS.animType === "clip" && gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(obj); gltf.animations.forEach(function (c) { mixer.clipAction(c).play(); }); }\n' +
-'    inner.scale.setScalar(SETTINGS.size / maxDim);\n' +
-'    animG.add(inner);\n' +
-'  });\n' +
-'}\n' +
-'anchor.onTargetFound = function () { guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (video && video.paused) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };\n' +
-'anchor.onTargetLost = function () { guide.style.display = "flex"; if (video) video.pause(); };\n' +
+'var animStates = [];\n' +
+'var sparkPromise = null;\n' +
+'function getSpark() { if (!sparkPromise) { sparkPromise = import("@sparkjsdev/spark").then(function (Spark) { var sr = new Spark.SparkRenderer({ renderer: renderer }); scene.add(sr); return Spark; }); } return sparkPromise; }\n' +
+'OBJS.forEach(function (o, idx) {\n' +
+'  var holder = new THREE.Group();\n' +
+'  holder.position.set(o.posX, o.posY, o.posZ);\n' +
+'  holder.rotation.set(THREE.MathUtils.degToRad(o.rotX), THREE.MathUtils.degToRad(o.rotY), THREE.MathUtils.degToRad(o.rotZ));\n' +
+'  anchor.group.add(holder);\n' +
+'  var animG = new THREE.Group();\n' +
+'  holder.add(animG);\n' +
+'  var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null };\n' +
+'  animStates.push(st);\n' +
+'  if (o.type === "splat") {\n' +
+'    getSpark().then(async function (Spark) {\n' +
+'      var splat = new Spark.SplatMesh({ url: o.url, fileType: Spark.SplatFileType[o.splatType] });\n' +
+'      await splat.initialized;\n' +
+'      var box = splat.getBoundingBox();\n' +
+'      var sizeV = box.getSize(new THREE.Vector3());\n' +
+'      var center = box.getCenter(new THREE.Vector3());\n' +
+'      var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;\n' +
+'      var inner = new THREE.Group();\n' +
+'      inner.add(splat);\n' +
+'      if (o.flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, box.max.z); }\n' +
+'      else { splat.position.set(-center.x, -center.y, -box.min.z); }\n' +
+'      inner.scale.setScalar(o.size / maxDim);\n' +
+'      animG.add(inner);\n' +
+'    });\n' +
+'  } else if (o.type === "video" || o.type === "image") {\n' +
+'    var tex;\n' +
+'    if (o.type === "video") { tex = new THREE.VideoTexture(document.querySelector("#vid" + idx)); }\n' +
+'    else { tex = new THREE.TextureLoader().load(o.url); }\n' +
+'    tex.colorSpace = THREE.SRGBColorSpace;\n' +
+'    var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;\n' +
+'    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: o.type === "image" }));\n' +
+'    animG.add(mesh);\n' +
+'  } else if (o.type === "model") {\n' +
+'    new GLTFLoader().load(o.url, function (gltf) {\n' +
+'      var obj = gltf.scene;\n' +
+'      var box = new THREE.Box3().setFromObject(obj);\n' +
+'      var sizeV = box.getSize(new THREE.Vector3());\n' +
+'      var center = box.getCenter(new THREE.Vector3());\n' +
+'      var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;\n' +
+'      obj.position.set(-center.x, -center.y, -box.min.z);\n' +
+'      var inner = new THREE.Group();\n' +
+'      inner.add(obj);\n' +
+'      if (o.animType === "clip" && gltf.animations && gltf.animations.length) { st.mixer = new THREE.AnimationMixer(obj); gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); }); }\n' +
+'      inner.scale.setScalar(o.size / maxDim);\n' +
+'      animG.add(inner);\n' +
+'    });\n' +
+'  }\n' +
+'});\n' +
+'anchor.onTargetFound = function () { guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (videos.some(function (v) { return v.paused; })) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };\n' +
+'anchor.onTargetLost = function () { guide.style.display = "flex"; videos.forEach(function (v) { v.pause(); }); };\n' +
 'var camStuck = false;\nvar camChecks = 0;\n' +
 'function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }\n' +
 'var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);\n' +
 'playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });\n' +
 'var soundBtn = document.querySelector("#sound-btn");\n' +
-'if (soundBtn && video) { soundBtn.addEventListener("click", function () { video.muted = !video.muted; if (!video.muted && video.paused) { var p2 = video.play(); if (p2 !== undefined) p2.catch(function () {}); } soundBtn.textContent = video.muted ? "音声：オフ" : "音声：オン"; }); }\n' +
-'mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; if (mixer) mixer.update(dt); if (SETTINGS.animType === "spin") { animG.rotation.y = t * 0.9 * SETTINGS.animSpeed; } else if (SETTINGS.animType === "float") { animG.position.y = Math.sin(t * 1.8 * SETTINGS.animSpeed) * 0.03; } else if (SETTINGS.animType === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * SETTINGS.animSpeed); animG.scale.setScalar(ps); } renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
+'if (soundBtn && videos.length) { soundBtn.addEventListener("click", function () { var toMute = videos[0].muted ? false : true; videos.forEach(function (v) { v.muted = toMute; if (!v.muted && v.paused) { var p2 = v.play(); if (p2 !== undefined) p2.catch(function () {}); } }); soundBtn.textContent = toMute ? "音声：オフ" : "音声：オン"; }); }\n' +
+'mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
 '<\/script>\n</body>\n</html>';
 }
+
 
 const PLANE_VIEWER_TEMPLATE =
 '<!DOCTYPE html>\n' +
@@ -858,17 +967,7 @@ const PLANE_VIEWER_TEMPLATE =
 '\n' +
 '<script>\n' +
 'function main() {\n' +
-'  var HCFG = window.__ARCFG || {};\n' +
-'  var OBJ_URL = HCFG.objURL || \'%%OBJ_URL%%\';\n' +
-'  var OBJ_TYPE = HCFG.objType || \'%%OBJ_TYPE%%\';\n' +
-'  var WIDTH = HCFG.width !== undefined ? HCFG.width : %%WIDTH%%;\n' +
-'  var HEIGHT = HCFG.height !== undefined ? HCFG.height : %%HEIGHT%%;\n' +
-'  var ROTY = HCFG.rotY !== undefined ? HCFG.rotY : %%ROTY%%;\n' +
-'  var ROTX = HCFG.rotX !== undefined ? HCFG.rotX : %%ROTX%%;\n' +
-'  var ROTZ = HCFG.rotZ !== undefined ? HCFG.rotZ : %%ROTZ%%;\n' +
-'  var ANIM_TYPE = HCFG.animType || \'%%ANIM_TYPE%%\';\n' +
-'  var ANIM_SPEED = HCFG.animSpeed !== undefined ? HCFG.animSpeed : %%ANIM_SPEED%%;\n' +
-'  var OBJ_BYTES = HCFG.objBytes !== undefined ? HCFG.objBytes : %%OBJ_BYTES%%;\n' +
+'  var OBJS = (window.__ARCFG && window.__ARCFG.objs) ? window.__ARCFG.objs : %%OBJS%%;\n' +
 '\n' +
 '  var statusEl = document.getElementById(\'status\');\n' +
 '  var barEl = document.getElementById(\'bar\');\n' +
@@ -899,9 +998,9 @@ const PLANE_VIEWER_TEMPLATE =
 '    [CDN + \'three@0.128.0/build/three.min.js\', 603445, \'3D描画\'],\n' +
 '    [CDN + \'three@0.128.0/examples/js/loaders/GLTFLoader.js\', 96550, \'モデル読み込み\'],\n' +
 '    [CDN + \'@8thwall/xrextras@1.0.0/dist/xrextras.js\', 131921, \'補助機能\'],\n' +
-'    [CDN + \'@8thwall/landing-page@1.0.0/dist/landing-page.js\', 120316, \'補助機能\'],\n' +
-'    [OBJ_URL, OBJ_BYTES, \'オブジェクト\']\n' +
+'    [CDN + \'@8thwall/landing-page@1.0.0/dist/landing-page.js\', 120316, \'補助機能\']\n' +
 '  ];\n' +
+'  OBJS.forEach(function (o, i) { ASSETS.push([o.url, o.bytes || 0, OBJS.length > 1 ? \'オブジェクト\' + (i + 1) : \'オブジェクト\']); });\n' +
 '  var TOTAL = 0, received = ASSETS.map(function () { return 0; });\n' +
 '  ASSETS.forEach(function (a) { TOTAL += a[1]; });\n' +
 '  var currentName = \'\';\n' +
@@ -957,8 +1056,9 @@ const PLANE_VIEWER_TEMPLATE =
 '  var HIT_TYPES = [\'FEATURE_POINT\', \'ESTIMATED_SURFACE\', \'DETECTED_SURFACE\'];\n' +
 '\n' +
 '  var sceneModule = function () {\n' +
-'    var placeGroup = null, yawGroup = null, animG = null, reticle = null, camRef = null;\n' +
-'    var mixer = null, startT = 0, lastNow = 0;\n' +
+'    var placeGroup = null, yawGroup = null, reticle = null, camRef = null;\n' +
+'    var animStates = [], videos = [];\n' +
+'    var startT = 0, lastNow = 0, pending = 0;\n' +
 '    var contentReady = false, placed = false, lastHitOk = false;\n' +
 '\n' +
 '    function faceCamera() {\n' +
@@ -966,7 +1066,7 @@ const PLANE_VIEWER_TEMPLATE =
 '      var cp = new THREE.Vector3();\n' +
 '      camRef.getWorldPosition(cp);\n' +
 '      var dx = cp.x - placeGroup.position.x, dz = cp.z - placeGroup.position.z;\n' +
-'      yawGroup.rotation.y = Math.atan2(dx, dz) + ROTY * Math.PI / 180;\n' +
+'      yawGroup.rotation.y = Math.atan2(dx, dz);\n' +
 '    }\n' +
 '\n' +
 '    function placeAt(x, y) {\n' +
@@ -983,6 +1083,8 @@ const PLANE_VIEWER_TEMPLATE =
 '    }\n' +
 '\n' +
 '    function contentDone() {\n' +
+'      pending--;\n' +
+'      if (pending > 0) return;\n' +
 '      contentReady = true;\n' +
 '      setStatus(\'床や机の面にカメラを向けて、ゆっくり動かしてください。\');\n' +
 '    }\n' +
@@ -1022,78 +1124,93 @@ const PLANE_VIEWER_TEMPLATE =
 '        placeGroup.visible = false;\n' +
 '        yawGroup = new THREE.Group();\n' +
 '        placeGroup.add(yawGroup);\n' +
-'        var animG2 = new THREE.Group();\n' +
-'        yawGroup.add(animG2);\n' +
-'        animG = animG2;\n' +
-'        var content = new THREE.Group();\n' +
-'        content.position.y = HEIGHT;\n' +
-'        if (OBJ_TYPE === \'model\') {\n' +
-'          content.rotation.x = ROTX * Math.PI / 180;\n' +
-'          content.rotation.z = ROTZ * Math.PI / 180;\n' +
-'        }\n' +
-'        animG.add(content);\n' +
 '        scene.add(placeGroup);\n' +
 '\n' +
-'        setStatus(\'オブジェクトを読み込んでいます…\');\n' +
-'        if (OBJ_TYPE === \'model\') {\n' +
-'          new THREE.GLTFLoader().load(OBJ_URL, function (gltf) {\n' +
-'            var model = gltf.scene;\n' +
-'            var box = new THREE.Box3().setFromObject(model);\n' +
-'            var size = new THREE.Vector3(); box.getSize(size);\n' +
-'            var center = new THREE.Vector3(); box.getCenter(center);\n' +
-'            var maxDim = Math.max(size.x, size.z) || 1;\n' +
-'            var k = WIDTH / maxDim;\n' +
-'            model.scale.setScalar(k);\n' +
-'            model.position.set(-center.x * k, -box.min.y * k, -center.z * k);\n' +
-'            content.add(model);\n' +
-'            if (ANIM_TYPE === \'clip\' && gltf.animations && gltf.animations.length) {\n' +
-'              mixer = new THREE.AnimationMixer(model);\n' +
-'              gltf.animations.forEach(function (c) { mixer.clipAction(c).play(); });\n' +
-'            }\n' +
-'            contentDone();\n' +
-'          }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); });\n' +
-'        } else if (OBJ_TYPE === \'image\') {\n' +
-'          new THREE.TextureLoader().load(OBJ_URL, function (tex) {\n' +
-'            var iw = tex.image.width || 1, ih = tex.image.height || 1;\n' +
-'            var h = WIDTH * ih / iw;\n' +
-'            var mesh = new THREE.Mesh(\n' +
-'              new THREE.PlaneGeometry(WIDTH, h),\n' +
-'              new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
-'            );\n' +
-'            mesh.position.y = h / 2;\n' +
-'            content.add(mesh);\n' +
-'            contentDone();\n' +
-'          }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); });\n' +
-'        } else if (OBJ_TYPE === \'video\') {\n' +
-'          var v = document.createElement(\'video\');\n' +
-'          v.src = OBJ_URL;\n' +
-'          v.loop = true; v.muted = true; v.playsInline = true; v.autoplay = true;\n' +
-'          v.setAttribute(\'webkit-playsinline\', \'\');\n' +
-'          v.style.cssText = \'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;\';\n' +
-'          document.body.appendChild(v);\n' +
-'          var sb = document.getElementById(\'soundBtn\');\n' +
-'          sb.style.display = \'block\';\n' +
-'          sb.addEventListener(\'click\', function () {\n' +
-'            v.muted = !v.muted;\n' +
+'        var sb = document.getElementById(\'soundBtn\');\n' +
+'        sb.addEventListener(\'click\', function () {\n' +
+'          if (!videos.length) return;\n' +
+'          var toMute = videos[0].muted ? false : true;\n' +
+'          videos.forEach(function (v) {\n' +
+'            v.muted = toMute;\n' +
 '            if (!v.muted && v.paused) { var pp = v.play(); if (pp && pp.catch) pp.catch(function () {}); }\n' +
-'            sb.textContent = v.muted ? \'音声：オフ\' : \'音声：オン\';\n' +
 '          });\n' +
-'          var vp = v.play(); if (vp && vp.catch) vp.catch(function () {});\n' +
-'          v.addEventListener(\'loadedmetadata\', function () {\n' +
-'            var iw = v.videoWidth || 16, ih = v.videoHeight || 9;\n' +
-'            var h = WIDTH * ih / iw;\n' +
-'            var tex = new THREE.VideoTexture(v);\n' +
-'            var mesh = new THREE.Mesh(\n' +
-'              new THREE.PlaneGeometry(WIDTH, h),\n' +
-'              new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
-'            );\n' +
-'            mesh.position.y = h / 2;\n' +
-'            content.add(mesh);\n' +
+'          sb.textContent = toMute ? \'音声：オフ\' : \'音声：オン\';\n' +
+'        });\n' +
+'\n' +
+'        setStatus(\'オブジェクトを読み込んでいます…\');\n' +
+'        OBJS.forEach(function (o) {\n' +
+'          var objG = new THREE.Group();\n' +
+'          objG.position.set(o.posX || 0, 0, o.posZ || 0);\n' +
+'          objG.rotation.y = (o.rotY || 0) * Math.PI / 180;\n' +
+'          yawGroup.add(objG);\n' +
+'          var animG = new THREE.Group();\n' +
+'          objG.add(animG);\n' +
+'          var content = new THREE.Group();\n' +
+'          content.position.y = o.posY || 0;\n' +
+'          if (o.type === \'model\') {\n' +
+'            content.rotation.x = (o.rotX || 0) * Math.PI / 180;\n' +
+'            content.rotation.z = (o.rotZ || 0) * Math.PI / 180;\n' +
+'          }\n' +
+'          animG.add(content);\n' +
+'          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null };\n' +
+'          animStates.push(st);\n' +
+'          pending++;\n' +
+'          if (o.type === \'model\') {\n' +
+'            new THREE.GLTFLoader().load(o.url, function (gltf) {\n' +
+'              var model = gltf.scene;\n' +
+'              var box = new THREE.Box3().setFromObject(model);\n' +
+'              var size = new THREE.Vector3(); box.getSize(size);\n' +
+'              var center = new THREE.Vector3(); box.getCenter(center);\n' +
+'              var maxDim = Math.max(size.x, size.z) || 1;\n' +
+'              var k = o.size / maxDim;\n' +
+'              model.scale.setScalar(k);\n' +
+'              model.position.set(-center.x * k, -box.min.y * k, -center.z * k);\n' +
+'              content.add(model);\n' +
+'              if (o.animType === \'clip\' && gltf.animations && gltf.animations.length) {\n' +
+'                st.mixer = new THREE.AnimationMixer(model);\n' +
+'                gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); });\n' +
+'              }\n' +
+'              contentDone();\n' +
+'            }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); contentDone(); });\n' +
+'          } else if (o.type === \'image\') {\n' +
+'            new THREE.TextureLoader().load(o.url, function (tex) {\n' +
+'              var iw = tex.image.width || 1, ih = tex.image.height || 1;\n' +
+'              var h = o.size * ih / iw;\n' +
+'              var mesh = new THREE.Mesh(\n' +
+'                new THREE.PlaneGeometry(o.size, h),\n' +
+'                new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
+'              );\n' +
+'              mesh.position.y = h / 2;\n' +
+'              content.add(mesh);\n' +
+'              contentDone();\n' +
+'            }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); contentDone(); });\n' +
+'          } else if (o.type === \'video\') {\n' +
+'            var v = document.createElement(\'video\');\n' +
+'            v.src = o.url;\n' +
+'            v.loop = true; v.muted = true; v.playsInline = true; v.autoplay = true;\n' +
+'            v.setAttribute(\'webkit-playsinline\', \'\');\n' +
+'            v.style.cssText = \'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;\';\n' +
+'            document.body.appendChild(v);\n' +
+'            if (videos.length === 0) sb.style.display = \'block\';\n' +
+'            videos.push(v);\n' +
+'            var vp = v.play(); if (vp && vp.catch) vp.catch(function () {});\n' +
+'            v.addEventListener(\'loadedmetadata\', function () {\n' +
+'              var iw = v.videoWidth || 16, ih = v.videoHeight || 9;\n' +
+'              var h = o.size * ih / iw;\n' +
+'              var tex = new THREE.VideoTexture(v);\n' +
+'              var mesh = new THREE.Mesh(\n' +
+'                new THREE.PlaneGeometry(o.size, h),\n' +
+'                new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
+'              );\n' +
+'              mesh.position.y = h / 2;\n' +
+'              content.add(mesh);\n' +
+'              contentDone();\n' +
+'            });\n' +
+'          } else {\n' +
+'            setStatus(\'このオブジェクトは平面モードでは表示できません。\');\n' +
 '            contentDone();\n' +
-'          });\n' +
-'        } else {\n' +
-'          setStatus(\'このオブジェクトは平面モードでは表示できません。\');\n' +
-'        }\n' +
+'          }\n' +
+'        });\n' +
 '\n' +
 '        var canvas = document.getElementById(\'camerafeed\');\n' +
 '        var onTap = function (e) {\n' +
@@ -1113,12 +1230,12 @@ const PLANE_VIEWER_TEMPLATE =
 '        var dt = lastNow ? Math.min(0.1, now - lastNow) : 0;\n' +
 '        lastNow = now;\n' +
 '        var t = startT ? now - startT : 0;\n' +
-'        if (mixer) mixer.update(dt);\n' +
-'        if (animG) {\n' +
-'          if (ANIM_TYPE === \'spin\') animG.rotation.y = t * 0.9 * ANIM_SPEED;\n' +
-'          else if (ANIM_TYPE === \'float\') animG.position.y = Math.sin(t * 1.8 * ANIM_SPEED) * 0.05;\n' +
-'          else if (ANIM_TYPE === \'pulse\') { var ps = 1 + 0.08 * Math.sin(t * 2.2 * ANIM_SPEED); animG.scale.setScalar(ps); }\n' +
-'        }\n' +
+'        animStates.forEach(function (st) {\n' +
+'          if (st.mixer) st.mixer.update(dt);\n' +
+'          if (st.type === \'spin\') st.g.rotation.y = t * 0.9 * st.speed;\n' +
+'          else if (st.type === \'float\') st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.05;\n' +
+'          else if (st.type === \'pulse\') { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); }\n' +
+'        });\n' +
 '        if (!reticle) return;\n' +
 '        var hits = XR8.XrController.hitTest(0.5, 0.5, HIT_TYPES);\n' +
 '        if (hits && hits.length) {\n' +
@@ -1194,32 +1311,23 @@ const PLANE_VIEWER_TEMPLATE =
 '</body>\n' +
 '</html>\n';
 
-function buildPlaneViewer(objURL) {
-  const st = settings();
-  return PLANE_VIEWER_TEMPLATE
-    .split('%%OBJ_URL%%').join(objURL)
-    .split('%%OBJ_TYPE%%').join(S.objType)
-    .split('%%WIDTH%%').join(String(st.size))
-    .split('%%HEIGHT%%').join(String(st.posY))
-    .split('%%ROTY%%').join(String(st.rotY))
-    .split('%%ROTX%%').join(String(st.rotX))
-    .split('%%ROTZ%%').join(String(st.rotZ))
-    .split('%%OBJ_BYTES%%').join(String(S.objFile ? S.objFile.size : 0))
-    .split('%%ANIM_TYPE%%').join(st.animType)
-    .split('%%ANIM_SPEED%%').join(String(ANIM_SPEED_NUM[st.animSpeed] || 1));
+function buildPlaneViewer(objURLs) {
+  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'plane'); c.url = objURLs[i]; return c; });
+  return PLANE_VIEWER_TEMPLATE.split('%%OBJS%%').join(JSON.stringify(cfgs));
 }
 
 /* ---------- AR test (in-page) ---------- */
 let testMindURL = null;
 let planeTestWin = null;
 function sendPlaneConfig(target) {
-  if (!S.objFile) return;
-  const st = settings();
+  stashObj();
+  if (objs.some((o) => !o.objFile)) return;
   const cfg = {
     type: 'plane-config',
-    objFile: S.objFile, objType: S.objType,
-    width: st.size, height: st.posY, rotY: st.rotY, rotX: st.rotX, rotZ: st.rotZ,
-    animType: st.animType, animSpeed: ANIM_SPEED_NUM[st.animSpeed] || 1
+    objs: objs.map((o) => {
+      const c = objCfg(o, 'plane');
+      return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed };
+    })
   };
   if (target && target.postMessage) { try { target.postMessage(cfg, location.origin); } catch (err) {} }
   if (planeBC) { try { planeBC.postMessage(cfg); } catch (err) {} }
@@ -1252,7 +1360,8 @@ $('#testBtn').addEventListener('click', async () => {
     const mind = await ensureMind();
     if (testMindURL) URL.revokeObjectURL(testMindURL);
     testMindURL = URL.createObjectURL(mind);
-    $('#testFrame').srcdoc = buildViewer(testMindURL, S.objURL, S.targetURL);
+    stashObj();
+    $('#testFrame').srcdoc = buildViewer(testMindURL, objs.map((o) => o.objURL), S.targetURL);
     $('#testOverlay').style.display = 'block';
     $('#testClose').style.display = 'block';
     setStatus('');
@@ -1275,10 +1384,11 @@ function extOf(f) {
 $('#exportBtn').addEventListener('click', async () => {
   if (S.mode === 'plane') {
     try {
-      const objName = S.objType === 'model' ? 'model.glb' : 'overlay.' + extOf(S.objFile);
+      stashObj();
+      const names = objs.map((o, i) => 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)));
       const zip = new JSZip();
-      zip.file('index.html', buildPlaneViewer('./' + objName));
-      zip.file(objName, S.objFile);
+      zip.file('index.html', buildPlaneViewer(names.map((n) => './' + n)));
+      objs.forEach((o, i) => zip.file(names[i], o.objFile));
       zip.file('README.txt',
         '平面AR 書き出しファイル\n\n' +
         'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
@@ -1301,14 +1411,15 @@ $('#exportBtn').addEventListener('click', async () => {
   }
   try {
     const mind = await ensureMind();
+    stashObj();
     const targetName = 'target.' + extOf(S.targetFile);
-    const objName = S.objType === 'model' ? 'model.glb' : (S.objType === 'splat' ? 'model.' + extOf(S.objFile) : 'overlay.' + extOf(S.objFile));
+    const names = objs.map((o, i) => 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)));
     const zip = new JSZip();
-    zip.file('index.html', buildViewer('./targets.mind', './' + objName, './' + targetName));
+    zip.file('index.html', buildViewer('./targets.mind', names.map((n) => './' + n), './' + targetName));
     zip.file('three-shim.js', THREE_SHIM_SRC);
     zip.file('targets.mind', mind);
     zip.file(targetName, S.targetFile);
-    zip.file(objName, S.objFile);
+    objs.forEach((o, i) => zip.file(names[i], o.objFile));
     zip.file('README.txt',
       'ポスターAR 書き出しファイル\n\n' +
       'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
@@ -1329,6 +1440,7 @@ $('#exportBtn').addEventListener('click', async () => {
   }
 });
 
+refreshObjBar();
 applyMode();
 updatePreview();
 </script>
