@@ -475,6 +475,14 @@ async function renderSplatPreview(placeholder) {
     if (pvSplat) pvSplat.renderer.dispose();
     pvSplat = { renderer: renderer, scene: scene, camera: cam, holder: holder };
     applySplatAngles();
+    // Spark sorts splats asynchronously in a worker, so a single one-shot render can
+    // come out empty. Keep re-rendering while this preview canvas is on the page.
+    const splatLoop = () => {
+      if (!document.body.contains(renderer.domElement)) return;
+      renderer.render(scene, cam);
+      requestAnimationFrame(splatLoop);
+    };
+    requestAnimationFrame(splatLoop);
   } catch (e) {
     if (document.body.contains(placeholder)) placeholder.textContent = '3DGS（プレビュー表示できませんでした：' + (e && e.message ? e.message : '不明なエラー') + '）';
   }
