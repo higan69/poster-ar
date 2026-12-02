@@ -80,8 +80,18 @@
 <main>
 
 <section>
+  <h2>ARの方式</h2>
+  <div class="tabs" id="modeTabs">
+    <button data-mode="image" class="on">印刷物にかざす</button>
+    <button data-mode="plane">平面に置く</button>
+  </div>
+  <p class="desc" id="modeDesc">ポスターなどの印刷物を認識して、その上に重ねて表示します。</p>
+</section>
+
+<section id="secTarget">
   <h2><span class="no">1</span>認識用画像</h2>
   <p class="desc">ポスターやチラシなど、カメラで認識させる印刷物の画像です。文字や絵柄のはっきりした、コントラストのある画像が認識されやすいです。</p>
+  <p class="note" id="planeTargetNote" style="display:none">平面モードでは認識用画像は使いません。</p>
   <label class="drop" id="targetDrop">
     <input type="file" id="targetFile" accept="image/*">
     <span id="targetDropTxt">クリックして画像を選ぶ（またはドロップ）</span>
@@ -94,13 +104,14 @@
 
 <section>
   <h2><span class="no">2</span>表示オブジェクト</h2>
-  <p class="desc">認識したときに、印刷物の上に重ねて表示するものです。</p>
+  <p class="desc" id="objDesc">認識したときに、印刷物の上に重ねて表示するものです。</p>
   <div class="tabs" id="objTabs">
     <button data-type="video" class="on">動画</button>
     <button data-type="image">画像</button>
     <button data-type="model">3Dモデル（GLB）</button>
     <button data-type="splat">3DGS（スプラット）</button>
   </div>
+  <p class="note" id="planeSplatNote" style="display:none; color:#b91c1c; font-weight:700">平面モードでは3DGS（スプラット）は使えません。動画・画像・3Dモデルを選んでください。</p>
   <div id="splatOpts" style="display:none; margin-bottom:12px; font-size:13px;">
     <label><input type="checkbox" id="flipSplat" checked> スプラットの向き反転（ふつうはこのまま。上下が逆に見えたら外す）</label>
     <p class="note" style="margin:6px 0 0">対応形式：.spz（Scaniverseの書き出し・v4可）／.ply／.splat／.ksplat。生の .ply は数十〜数百MBになるので、配布するなら .spz への変換が前提です。</p>
@@ -119,20 +130,22 @@
 <section>
   <h2><span class="no">3</span>位置・サイズ・向き</h2>
   <p class="desc">下のプレビューで見ながら調整します。プレビューは印刷物を斜めから見た疑似3D表示で、奥行き（手前へ）と傾きも目安として分かります。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
+  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。置く場所はARの中でタップして決めます。</p>
 
   <div class="ctlgroup">位置</div>
-  <div class="ctl"><span>左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
-  <div class="ctl"><span>上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><span class="val" id="posYVal">0.00</span></div>
-  <div class="ctl"><span>手前へ</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
+  <div class="ctl imgOnly"><span>左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
+  <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><span class="val" id="posYVal">0.00</span></div>
+  <div class="ctl imgOnly"><span>手前へ</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
 
   <div class="ctlgroup">サイズ</div>
-  <div class="ctl"><span>大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><span class="val" id="sizeVal">1.00</span></div>
+  <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><span class="val" id="sizeVal">1.00</span></div>
 
   <div class="ctlgroup">向き（度）</div>
-  <div class="ctl"><span>前後の傾き</span><input type="range" id="rotX" min="-180" max="180" step="1" value="0"><span class="val" id="rotXVal">0°</span></div>
+  <div class="ctl imgOnly"><span>前後の傾き</span><input type="range" id="rotX" min="-180" max="180" step="1" value="0"><span class="val" id="rotXVal">0°</span></div>
   <div class="ctl"><span>左右の振り</span><input type="range" id="rotY" min="-180" max="180" step="1" value="0"><span class="val" id="rotYVal">0°</span></div>
-  <div class="ctl"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><span class="val" id="rotZVal">0°</span></div>
+  <div class="ctl imgOnly"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><span class="val" id="rotZVal">0°</span></div>
 
+  <div id="stabilityGroup">
   <div class="ctlgroup">追従の安定さ</div>
   <div class="row">
     <select id="stability">
@@ -140,6 +153,7 @@
       <option value="normal">標準</option>
       <option value="fast">反応重視（速い・ブレやすい）</option>
     </select>
+  </div>
   </div>
 
   <div id="pvWrap" style="display:none">
@@ -152,8 +166,9 @@
 </section>
 
 <section>
-  <h2><span class="no">4</span>的の作成・テスト・書き出し</h2>
-  <p class="desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
+  <h2><span class="no">4</span><span id="step4Title">的の作成・テスト・書き出し</span></h2>
+  <p class="desc" id="step4Desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
+  <p class="note" id="planeStep4Note" style="display:none">平面モードでは「的」は不要です。そのままテスト／書き出しできます。</p>
   <div class="row">
     <button class="act" id="testBtn" disabled>ARテスト</button>
     <button class="act ghost" id="exportBtn" disabled>書き出す（ZIP）</button>
@@ -163,12 +178,12 @@
     <div id="progTxt">的を作成しています…</div>
   </div>
   <div id="status"></div>
-  <p class="note">書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。</p>
+  <p class="note" id="zipNote">書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。</p>
 </section>
 
 </main>
 
-<div id="testOverlay"><iframe id="testFrame" allow="camera; autoplay; fullscreen"></iframe></div>
+<div id="testOverlay"><iframe id="testFrame" allow="camera; autoplay; fullscreen; gyroscope; accelerometer; xr-spatial-tracking"></iframe></div>
 <button id="testClose">テストを終わる</button>
 
 <script type="module">
@@ -177,7 +192,10 @@ const $ = (s) => document.querySelector(s);
 const S = {
   targetFile: null, targetURL: null, targetW: 0, targetH: 0,
   objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null,
-  mindBlob: null, mindFor: null, compiling: false
+  mindBlob: null, mindFor: null, compiling: false,
+  mode: 'image',
+  savedImg: { size: '1', posY: '0', rotY: '0' },
+  savedPlane: { size: '1', posY: '0', rotY: '0' }
 };
 
 const PRESETS = {
@@ -193,7 +211,8 @@ function settings() {
     rotX: parseFloat($('#rotX').value), rotY: parseFloat($('#rotY').value), rotZ: parseFloat($('#rotZ').value),
     preset: PRESETS[$('#stability').value],
     flipSplat: !!document.querySelector('#flipSplat')?.checked,
-    objW: S.objW, objH: S.objH
+    objW: S.objW, objH: S.objH,
+    mode: S.mode
   };
 }
 
@@ -204,10 +223,68 @@ function setStatus(msg, cls) {
 }
 
 function refreshButtons() {
-  const ok = !!(S.targetFile && S.objFile) && !S.compiling;
+  let ok;
+  if (S.mode === 'plane') ok = !!(S.objFile && S.objType !== 'splat');
+  else ok = !!(S.targetFile && S.objFile);
+  ok = ok && !S.compiling;
   $('#testBtn').disabled = !ok;
   $('#exportBtn').disabled = !ok;
+  $('#planeSplatNote').style.display = (S.mode === 'plane' && S.objType === 'splat') ? 'block' : 'none';
 }
+
+const IMG_ZIP_NOTE = '書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。';
+const PLANE_ZIP_NOTE = '書き出したZIPの中身（index.html と動画／画像／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。平面認識のエンジン（約20MB）は開くときにCDNから読み込むので、初回は少し時間がかかります（読み込み量が％で表示されます）。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。';
+
+function snapSliders() { return { size: $('#size').value, posY: $('#posY').value, rotY: $('#rotY').value }; }
+function loadSliders(s) {
+  $('#size').value = s.size; $('#posY').value = s.posY; $('#rotY').value = s.rotY;
+  $('#sizeVal').textContent = parseFloat(s.size).toFixed(2);
+  $('#posYVal').textContent = parseFloat(s.posY).toFixed(2);
+  $('#rotYVal').textContent = s.rotY + '°';
+}
+
+function applyMode() {
+  const plane = S.mode === 'plane';
+  $('#secTarget').style.opacity = plane ? '.45' : '';
+  $('#secTarget').style.pointerEvents = plane ? 'none' : '';
+  $('#planeTargetNote').style.display = plane ? 'block' : 'none';
+  $('#modeDesc').textContent = plane
+    ? '床や机などの平面を認識して、その上に置いて表示します。印刷物は不要です。'
+    : 'ポスターなどの印刷物を認識して、その上に重ねて表示します。';
+  $('#objDesc').textContent = plane
+    ? '床や机などの平面の上に置いて表示するものです。'
+    : '認識したときに、印刷物の上に重ねて表示するものです。';
+  document.querySelectorAll('.imgOnly').forEach((el) => { el.style.display = plane ? 'none' : ''; });
+  $('#stabilityGroup').style.display = plane ? 'none' : '';
+  $('#planeCtlNote').style.display = plane ? 'block' : 'none';
+  $('#planeStep4Note').style.display = plane ? 'block' : 'none';
+  $('#step4Title').textContent = plane ? 'テスト・書き出し' : '的の作成・テスト・書き出し';
+  $('#step4Desc').textContent = plane
+    ? '「ARテスト」でこのページの中で試せます。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。平面モードでは「的」は不要です。'
+    : '「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。';
+  $('#zipNote').textContent = plane ? PLANE_ZIP_NOTE : IMG_ZIP_NOTE;
+  $('#pvNote').textContent = plane
+    ? 'プレビューは目安です。実際の置き場所はARの中でタップして決めます。'
+    : 'プレビューは斜めから見た疑似3D表示です（位置・奥行き・傾きの目安）。';
+  const size = $('#size'), posY = $('#posY');
+  if (plane) { size.min = '0.2'; size.max = '5'; size.step = '0.05'; posY.min = '0'; posY.max = '2'; }
+  else { size.min = '0.1'; size.max = '2'; size.step = '0.05'; posY.min = '-0.8'; posY.max = '0.8'; }
+  $('#sizeLabel').textContent = plane ? '幅（m）' : '大きさ';
+  $('#posYLabel').textContent = plane ? '地面からの高さ' : '上下';
+  refreshButtons();
+}
+
+document.querySelectorAll('#modeTabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (S.mode === btn.dataset.mode) return;
+    if (S.mode === 'image') S.savedImg = snapSliders(); else S.savedPlane = snapSliders();
+    S.mode = btn.dataset.mode;
+    document.querySelectorAll('#modeTabs button').forEach((b) => b.classList.toggle('on', b === btn));
+    applyMode();
+    loadSliders(S.mode === 'image' ? S.savedImg : S.savedPlane);
+    updatePreview();
+  });
+});
 
 /* ---------- file picking ---------- */
 function wireDrop(dropEl, inputEl, onFile) {
@@ -320,10 +397,12 @@ $('#flipSplat').addEventListener('change', () => { const o = $('#pvObj'); if (o)
 
 function updatePreview() {
   const wrap = $('#pvWrap'), obj = $('#pvObj');
-  if (!S.targetURL) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
+  const plane = S.mode === 'plane';
+  if (!S.targetURL && !plane) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
+  if (!S.objFile && plane) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
   wrap.style.display = 'block';
   $('#pvNote').style.display = 'block';
-  const aspect = S.targetH / S.targetW; // height per width of the target
+  const aspect = S.targetURL ? (S.targetH / S.targetW) : 0.75; // height per width of the target
   const st = settings();
   const pvKey = (S.objURL || '') + '|' + S.objType;
   if (obj.dataset.key !== pvKey) {
@@ -352,6 +431,8 @@ function updatePreview() {
     }
   }
   const stage = $('#pvStage');
+  $('#pvTarget').style.display = plane ? 'none' : '';
+  stage.style.background = plane ? 'linear-gradient(180deg,#39434e 0%,#5d6a72 55%,#8a7a5f 100%)' : '';
   const wrapW = wrap.clientWidth || 420;
   const stageW = Math.max(140, Math.min(250, wrapW * 0.62));
   const stageH = stageW * aspect;
@@ -668,9 +749,358 @@ function buildViewer(mindURL, objURL, targetURL) {
 '<\/script>\n</body>\n</html>';
 }
 
+const PLANE_VIEWER_TEMPLATE =
+'<!DOCTYPE html>\n' +
+'<html lang="ja">\n' +
+'<head>\n' +
+'<meta charset="utf-8">\n' +
+'<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">\n' +
+'<!--\n' +
+'  This product includes the XR Engine software developed by Niantic Spatial, Inc.\n' +
+'  Copyright © 2026 Niantic Spatial, Inc. All rights reserved.\n' +
+'  License: https://github.com/8thwall/engine/blob/main/LICENSE\n' +
+'-->\n' +
+'<title>平面AR</title>\n' +
+'<style>\n' +
+'  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family: sans-serif; }\n' +
+'  #camerafeed { position:fixed; inset:0; width:100%; height:100%; display:block; }\n' +
+'  #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:10; pointer-events:none;\n' +
+'         color:#fff; text-align:center; }\n' +
+'  #status { display:inline-block; background:rgba(10,14,20,.72); border-radius:10px; padding:9px 14px;\n' +
+'            font-size:15px; line-height:1.5; }\n' +
+'  #barWrap { width:min(260px, 70vw); height:6px; margin:10px auto 0; background:rgba(255,255,255,.25);\n' +
+'             border-radius:3px; overflow:hidden; }\n' +
+'  #bar { height:100%; width:0%; background:#ffd34d; border-radius:3px; transition:width .2s; }\n' +
+'  #recenter { position:fixed; right:14px; bottom:18px; z-index:11; border:0; border-radius:999px;\n' +
+'              background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;\n' +
+'              padding:11px 16px; }\n' +
+'  #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);\n' +
+'            font-size:11px; pointer-events:none; }\n' +
+'</style>\n' +
+'</head>\n' +
+'<body>\n' +
+'<canvas id="camerafeed"></canvas>\n' +
+'<div id="hud"><span id="status">読み込みの準備をしています…</span><div id="barWrap"><div id="bar"></div></div></div>\n' +
+'<div id="credit">平面AR／8th Wall エンジン使用</div>\n' +
+'<button id="recenter" type="button">中心を合わせ直す</button>\n' +
+'\n' +
+'<script>\n' +
+'(function () {\n' +
+'  var OBJ_URL = \'%%OBJ_URL%%\';\n' +
+'  var OBJ_TYPE = \'%%OBJ_TYPE%%\';\n' +
+'  var WIDTH = %%WIDTH%%;\n' +
+'  var HEIGHT = %%HEIGHT%%;\n' +
+'  var ROTY = %%ROTY%%;\n' +
+'\n' +
+'  var statusEl = document.getElementById(\'status\');\n' +
+'  var barEl = document.getElementById(\'bar\');\n' +
+'  var barWrap = document.getElementById(\'barWrap\');\n' +
+'  function setStatus(t) { statusEl.textContent = t; }\n' +
+'\n' +
+'  var errShown = false;\n' +
+'  function showError(msg) {\n' +
+'    if (errShown) return;\n' +
+'    errShown = true;\n' +
+'    barWrap.style.display = \'none\';\n' +
+'    setStatus(\'エラー：\' + msg);\n' +
+'  }\n' +
+'  window.addEventListener(\'error\', function (e) { if (e && e.message) showError(e.message); });\n' +
+'  window.addEventListener(\'unhandledrejection\', function (e) {\n' +
+'    var r = e && e.reason;\n' +
+'    showError(\'起動に失敗しました\' + (r && r.message ? \'（\' + r.message + \'）\' : \'\'));\n' +
+'  });\n' +
+'\n' +
+'  /* ---------- preload with progress (warms the HTTP cache) ---------- */\n' +
+'  var CDN = \'https://cdn.jsdelivr.net/npm/\';\n' +
+'  var ASSETS = [\n' +
+'    [CDN + \'@8thwall/engine-binary@1/dist/xr.js\', 1036695, \'エンジン本体\'],\n' +
+'    [CDN + \'@8thwall/engine-binary@1/dist/xr-slam.js\', 5538007, \'平面認識（SLAM）\'],\n' +
+'    [CDN + \'@8thwall/engine-binary@1/dist/resources/media-worker.js\', 4995543, \'映像処理\'],\n' +
+'    [CDN + \'@8thwall/engine-binary@1/dist/resources/semantics-worker.js\', 4998145, \'映像処理\'],\n' +
+'    [CDN + \'@8thwall/engine-binary@1/dist/resources/semantics-model.tflite\', 2526160, \'認識モデル\'],\n' +
+'    [CDN + \'three@0.128.0/build/three.min.js\', 603445, \'3D描画\'],\n' +
+'    [CDN + \'three@0.128.0/examples/js/loaders/GLTFLoader.js\', 96550, \'モデル読み込み\'],\n' +
+'    [CDN + \'@8thwall/xrextras@1.0.0/dist/xrextras.js\', 131921, \'補助機能\'],\n' +
+'    [CDN + \'@8thwall/landing-page@1.0.0/dist/landing-page.js\', 120316, \'補助機能\'],\n' +
+'    [OBJ_URL, %%OBJ_BYTES%%, \'オブジェクト\']\n' +
+'  ];\n' +
+'  var TOTAL = 0, received = ASSETS.map(function () { return 0; });\n' +
+'  ASSETS.forEach(function (a) { TOTAL += a[1]; });\n' +
+'  var currentName = \'\';\n' +
+'\n' +
+'  function renderProgress() {\n' +
+'    var got = 0; received.forEach(function (n) { got += n; });\n' +
+'    var pct = TOTAL > 0 ? Math.min(100, Math.floor(got / TOTAL * 100)) : 100;\n' +
+'    barEl.style.width = pct + \'%\';\n' +
+'    setStatus(\'読み込み中… \' + pct + \'%（\' + (got / 1048576).toFixed(1) + \' / \' + (TOTAL / 1048576).toFixed(1) + \' MB）\' + (currentName ? \'：\' + currentName : \'\'));\n' +
+'    return pct;\n' +
+'  }\n' +
+'\n' +
+'  function fetchAsset(i) {\n' +
+'    var a = ASSETS[i];\n' +
+'    currentName = a[2];\n' +
+'    return fetch(a[0]).then(function (res) {\n' +
+'      if (!res.ok || !res.body || !res.body.getReader) { received[i] = a[1]; renderProgress(); return; }\n' +
+'      var reader = res.body.getReader();\n' +
+'      function pump() {\n' +
+'        return reader.read().then(function (r) {\n' +
+'          if (r.done) { received[i] = a[1]; renderProgress(); return; }\n' +
+'          received[i] = Math.min(a[1], received[i] + r.value.byteLength);\n' +
+'          renderProgress();\n' +
+'          return pump();\n' +
+'        });\n' +
+'      }\n' +
+'      return pump();\n' +
+'    }).catch(function () { received[i] = a[1]; renderProgress(); });\n' +
+'  }\n' +
+'\n' +
+'  function preloadAll() {\n' +
+'    var next = 0;\n' +
+'    function worker() {\n' +
+'      if (next >= ASSETS.length) return Promise.resolve();\n' +
+'      var i = next++;\n' +
+'      return fetchAsset(i).then(worker);\n' +
+'    }\n' +
+'    return Promise.all([worker(), worker(), worker()]).then(function () { barEl.style.width = \'100%\'; });\n' +
+'  }\n' +
+'\n' +
+'  function loadScript(src, attrs) {\n' +
+'    return new Promise(function (resolve, reject) {\n' +
+'      var s = document.createElement(\'script\');\n' +
+'      if (attrs) Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });\n' +
+'      s.src = src;\n' +
+'      s.onload = resolve;\n' +
+'      s.onerror = reject;\n' +
+'      document.head.appendChild(s);\n' +
+'    });\n' +
+'  }\n' +
+'\n' +
+'  /* ---------- AR scene ---------- */\n' +
+'  var HIT_TYPES = [\'FEATURE_POINT\', \'ESTIMATED_SURFACE\', \'DETECTED_SURFACE\'];\n' +
+'\n' +
+'  var sceneModule = function () {\n' +
+'    var placeGroup = null, yawGroup = null, reticle = null, camRef = null;\n' +
+'    var contentReady = false, placed = false, lastHitOk = false;\n' +
+'\n' +
+'    function faceCamera() {\n' +
+'      if (!camRef || !placeGroup) return;\n' +
+'      var cp = new THREE.Vector3();\n' +
+'      camRef.getWorldPosition(cp);\n' +
+'      var dx = cp.x - placeGroup.position.x, dz = cp.z - placeGroup.position.z;\n' +
+'      yawGroup.rotation.y = Math.atan2(dx, dz) + ROTY * Math.PI / 180;\n' +
+'    }\n' +
+'\n' +
+'    function placeAt(x, y) {\n' +
+'      var hits = XR8.XrController.hitTest(x, y, HIT_TYPES);\n' +
+'      if (!hits || !hits.length || !placeGroup) return false;\n' +
+'      var h = hits[0];\n' +
+'      placeGroup.position.copy(h.position);\n' +
+'      placeGroup.quaternion.copy(h.rotation);\n' +
+'      faceCamera();\n' +
+'      placeGroup.visible = true;\n' +
+'      placed = true;\n' +
+'      setStatus(\'置きました。タップで置き直せます。歩き回って追従を見てください。\');\n' +
+'      return true;\n' +
+'    }\n' +
+'\n' +
+'    function contentDone() {\n' +
+'      contentReady = true;\n' +
+'      setStatus(\'床や机の面にカメラを向けて、ゆっくり動かしてください。\');\n' +
+'    }\n' +
+'\n' +
+'    return {\n' +
+'      name: \'plane-viewer-scene\',\n' +
+'      onStart: function () {\n' +
+'        barWrap.style.display = \'none\';\n' +
+'        var s = XR8.Threejs.xrScene();\n' +
+'        var scene = s.scene, camera = s.camera;\n' +
+'        camRef = camera;\n' +
+'        camera.near = 0.05; camera.far = 200;\n' +
+'        scene.add(new THREE.AmbientLight(0xffffff, 0.8));\n' +
+'        var dir = new THREE.DirectionalLight(0xffffff, 0.85);\n' +
+'        dir.position.set(3, 6, 2);\n' +
+'        scene.add(dir);\n' +
+'\n' +
+'        reticle = new THREE.Group();\n' +
+'        var ring = new THREE.Mesh(\n' +
+'          new THREE.RingGeometry(0.085, 0.105, 40),\n' +
+'          new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })\n' +
+'        );\n' +
+'        ring.rotation.x = -Math.PI / 2;\n' +
+'        reticle.add(ring);\n' +
+'        var dot = new THREE.Mesh(\n' +
+'          new THREE.CircleGeometry(0.016, 20),\n' +
+'          new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })\n' +
+'        );\n' +
+'        dot.rotation.x = -Math.PI / 2;\n' +
+'        reticle.add(dot);\n' +
+'        reticle.visible = false;\n' +
+'        scene.add(reticle);\n' +
+'\n' +
+'        placeGroup = new THREE.Group();\n' +
+'        placeGroup.visible = false;\n' +
+'        yawGroup = new THREE.Group();\n' +
+'        placeGroup.add(yawGroup);\n' +
+'        var content = new THREE.Group();\n' +
+'        content.position.y = HEIGHT;\n' +
+'        yawGroup.add(content);\n' +
+'        scene.add(placeGroup);\n' +
+'\n' +
+'        setStatus(\'オブジェクトを読み込んでいます…\');\n' +
+'        if (OBJ_TYPE === \'model\') {\n' +
+'          new THREE.GLTFLoader().load(OBJ_URL, function (gltf) {\n' +
+'            var model = gltf.scene;\n' +
+'            var box = new THREE.Box3().setFromObject(model);\n' +
+'            var size = new THREE.Vector3(); box.getSize(size);\n' +
+'            var center = new THREE.Vector3(); box.getCenter(center);\n' +
+'            var maxDim = Math.max(size.x, size.z) || 1;\n' +
+'            var k = WIDTH / maxDim;\n' +
+'            model.scale.setScalar(k);\n' +
+'            model.position.set(-center.x * k, -box.min.y * k, -center.z * k);\n' +
+'            content.add(model);\n' +
+'            contentDone();\n' +
+'          }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); });\n' +
+'        } else if (OBJ_TYPE === \'image\') {\n' +
+'          new THREE.TextureLoader().load(OBJ_URL, function (tex) {\n' +
+'            var iw = tex.image.width || 1, ih = tex.image.height || 1;\n' +
+'            var h = WIDTH * ih / iw;\n' +
+'            var mesh = new THREE.Mesh(\n' +
+'              new THREE.PlaneGeometry(WIDTH, h),\n' +
+'              new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
+'            );\n' +
+'            mesh.position.y = h / 2;\n' +
+'            content.add(mesh);\n' +
+'            contentDone();\n' +
+'          }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); });\n' +
+'        } else if (OBJ_TYPE === \'video\') {\n' +
+'          var v = document.createElement(\'video\');\n' +
+'          v.src = OBJ_URL;\n' +
+'          v.loop = true; v.muted = true; v.playsInline = true; v.autoplay = true;\n' +
+'          v.setAttribute(\'webkit-playsinline\', \'\');\n' +
+'          v.style.cssText = \'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;\';\n' +
+'          document.body.appendChild(v);\n' +
+'          var vp = v.play(); if (vp && vp.catch) vp.catch(function () {});\n' +
+'          v.addEventListener(\'loadedmetadata\', function () {\n' +
+'            var iw = v.videoWidth || 16, ih = v.videoHeight || 9;\n' +
+'            var h = WIDTH * ih / iw;\n' +
+'            var tex = new THREE.VideoTexture(v);\n' +
+'            var mesh = new THREE.Mesh(\n' +
+'              new THREE.PlaneGeometry(WIDTH, h),\n' +
+'              new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
+'            );\n' +
+'            mesh.position.y = h / 2;\n' +
+'            content.add(mesh);\n' +
+'            contentDone();\n' +
+'          });\n' +
+'        } else {\n' +
+'          setStatus(\'このオブジェクトは平面モードでは表示できません。\');\n' +
+'        }\n' +
+'\n' +
+'        var canvas = document.getElementById(\'camerafeed\');\n' +
+'        var onTap = function (e) {\n' +
+'          if (!contentReady) return;\n' +
+'          var cx = 0.5, cy = 0.5;\n' +
+'          var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;\n' +
+'          if (t && typeof t.clientX === \'number\') { cx = t.clientX / window.innerWidth; cy = t.clientY / window.innerHeight; }\n' +
+'          if (!placeAt(cx, cy) && !placed) setStatus(\'その場所では面が取れませんでした。真ん中の輪が面に合う場所でタップしてください。\');\n' +
+'        };\n' +
+'        canvas.addEventListener(\'touchstart\', onTap, { passive: true });\n' +
+'        canvas.addEventListener(\'click\', onTap);\n' +
+'        document.getElementById(\'recenter\').addEventListener(\'click\', function () { XR8.XrController.recenter(); });\n' +
+'        XR8.XrController.recenter();\n' +
+'      },\n' +
+'      onUpdate: function () {\n' +
+'        if (!reticle) return;\n' +
+'        var hits = XR8.XrController.hitTest(0.5, 0.5, HIT_TYPES);\n' +
+'        if (hits && hits.length) {\n' +
+'          reticle.position.copy(hits[0].position);\n' +
+'          reticle.quaternion.copy(hits[0].rotation);\n' +
+'          reticle.visible = true;\n' +
+'          if (!placed && contentReady && !lastHitOk) setStatus(\'面を捉えました。タップで置けます。\');\n' +
+'          lastHitOk = true;\n' +
+'        } else {\n' +
+'          reticle.visible = false;\n' +
+'          if (!placed && contentReady && lastHitOk) setStatus(\'面を探しています… ゆっくり動かしてください。\');\n' +
+'          lastHitOk = false;\n' +
+'        }\n' +
+'      }\n' +
+'    };\n' +
+'  };\n' +
+'\n' +
+'  var started = false;\n' +
+'  var onxrloaded = function () {\n' +
+'   try {\n' +
+'    setStatus(\'エンジンを起動しています…（カメラ許可の確認が出ます）\');\n' +
+'    setTimeout(function () {\n' +
+'      if (!started) setStatus(\'起動に時間がかかっています。カメラ許可の表示が出ていたら許可してください。出ていない場合は読み直してください。\');\n' +
+'    }, 45000);\n' +
+'    XR8.addCameraPipelineModules([\n' +
+'      XR8.GlTextureRenderer.pipelineModule(),\n' +
+'      XR8.Threejs.pipelineModule(),\n' +
+'      XR8.XrController.pipelineModule(),\n' +
+'      window.LandingPage.pipelineModule(),\n' +
+'      XRExtras.FullWindowCanvas.pipelineModule(),\n' +
+'      XRExtras.Loading.pipelineModule(),\n' +
+'      XRExtras.RuntimeError.pipelineModule(),\n' +
+'      sceneModule()\n' +
+'    ]);\n' +
+'    XR8.run({\n' +
+'      canvas: document.getElementById(\'camerafeed\'),\n' +
+'      allowedDevices: XR8.XrConfig.device().ANY\n' +
+'    });\n' +
+'   } catch (e) {\n' +
+'    showError(\'エンジン起動時に失敗しました（\' + (e && e.message ? e.message : e) + \'）\');\n' +
+'   }\n' +
+'  };\n' +
+'\n' +
+'  /* ---------- boot ---------- */\n' +
+'  renderProgress();\n' +
+'  preloadAll().then(function () {\n' +
+'    setStatus(\'プログラムを読み込んでいます…\');\n' +
+'    return loadScript(CDN + \'three@0.128.0/build/three.min.js\')\n' +
+'      .then(function () { return loadScript(CDN + \'three@0.128.0/examples/js/loaders/GLTFLoader.js\'); })\n' +
+'      .then(function () { return loadScript(CDN + \'@8thwall/xrextras@1.0.0/dist/xrextras.js\'); })\n' +
+'      .then(function () { return loadScript(CDN + \'@8thwall/landing-page@1.0.0/dist/landing-page.js\'); });\n' +
+'  }).then(function () {\n' +
+'    if (window.XR8) { onxrloaded(); return; }\n' +
+'    window.addEventListener(\'xrloaded\', onxrloaded);\n' +
+'    return loadScript(CDN + \'@8thwall/engine-binary@1/dist/xr.js\', {\n' +
+'      \'data-preload-chunks\': \'slam\', \'crossorigin\': \'anonymous\', \'async\': \'\'\n' +
+'    });\n' +
+'  }).catch(function () {\n' +
+'    setStatus(\'読み込みに失敗しました。通信環境を確認して、読み直してください。\');\n' +
+'  });\n' +
+'\n' +
+'  var mo = new MutationObserver(function () {\n' +
+'    if (barWrap.style.display === \'none\') { started = true; mo.disconnect(); }\n' +
+'  });\n' +
+'  mo.observe(barWrap, { attributes: true, attributeFilter: [\'style\'] });\n' +
+'})();\n' +
+'<\/script>\n' +
+'</body>\n' +
+'</html>\n';
+
+function buildPlaneViewer(objURL) {
+  const st = settings();
+  return PLANE_VIEWER_TEMPLATE
+    .split('%%OBJ_URL%%').join(objURL)
+    .split('%%OBJ_TYPE%%').join(S.objType)
+    .split('%%WIDTH%%').join(String(st.size))
+    .split('%%HEIGHT%%').join(String(st.posY))
+    .split('%%ROTY%%').join(String(st.rotY))
+    .split('%%OBJ_BYTES%%').join(String(S.objFile ? S.objFile.size : 0));
+}
+
 /* ---------- AR test (in-page) ---------- */
 let testMindURL = null;
 $('#testBtn').addEventListener('click', async () => {
+  if (S.mode === 'plane') {
+    $('#testFrame').srcdoc = buildPlaneViewer(S.objURL);
+    $('#testOverlay').style.display = 'block';
+    $('#testClose').style.display = 'block';
+    setStatus('');
+    return;
+  }
   try {
     setStatus('的を作成しています…');
     const mind = await ensureMind();
@@ -697,6 +1127,32 @@ function extOf(f) {
   return m ? m[1].toLowerCase() : 'dat';
 }
 $('#exportBtn').addEventListener('click', async () => {
+  if (S.mode === 'plane') {
+    try {
+      const objName = S.objType === 'model' ? 'model.glb' : 'overlay.' + extOf(S.objFile);
+      const zip = new JSZip();
+      zip.file('index.html', buildPlaneViewer('./' + objName));
+      zip.file(objName, S.objFile);
+      zip.file('README.txt',
+        '平面AR 書き出しファイル\n\n' +
+        'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
+        'index.html をスマホのブラウザで開き、床や机にカメラを向けてタップすると表示が出ます。\n' +
+        '初回は平面認識エンジン（約20MB）の読み込みに少し時間がかかります（読み込み量が％で表示されます）。\n' +
+        'ファイル名は変えないでください。\n');
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'plane-ar.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setStatus('書き出しました。ZIPの中身をすべて公開場所に置けば使えます。', 'ok');
+    } catch (e) {
+      setStatus('書き出しに失敗しました。', 'ng');
+    }
+    return;
+  }
   try {
     const mind = await ensureMind();
     const targetName = 'target.' + extOf(S.targetFile);
@@ -727,7 +1183,8 @@ $('#exportBtn').addEventListener('click', async () => {
   }
 });
 
-refreshButtons();
+applyMode();
+updatePreview();
 </script>
 
 </body>
