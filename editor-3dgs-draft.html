@@ -435,6 +435,7 @@ function applySplatAngles() {
   const d = Math.PI / 180;
   pvSplat.holder.rotation.set(st.rotX * d, st.rotY * d, st.rotZ * d);
   pvSplat.renderer.render(pvSplat.scene, pvSplat.camera);
+  if (pvSplat.kick) pvSplat.kick();
 }
 async function renderSplatPreview(placeholder) {
   try {
@@ -476,13 +477,21 @@ async function renderSplatPreview(placeholder) {
     pvSplat = { renderer: renderer, scene: scene, camera: cam, holder: holder };
     applySplatAngles();
     // Spark sorts splats asynchronously in a worker, so a single one-shot render can
-    // come out empty. Keep re-rendering while this preview canvas is on the page.
+    // come out empty. Re-render in a short burst after load and after angle changes,
+    // then stop so the page stays light.
+    pvSplat.burstUntil = performance.now() + 4000;
+    pvSplat.loopRunning = true;
     const splatLoop = () => {
-      if (!document.body.contains(renderer.domElement)) return;
+      if (!document.body.contains(renderer.domElement)) { pvSplat.loopRunning = false; return; }
       renderer.render(scene, cam);
-      requestAnimationFrame(splatLoop);
+      if (performance.now() < pvSplat.burstUntil) requestAnimationFrame(splatLoop);
+      else pvSplat.loopRunning = false;
     };
     requestAnimationFrame(splatLoop);
+    pvSplat.kick = () => {
+      pvSplat.burstUntil = performance.now() + 800;
+      if (!pvSplat.loopRunning) { pvSplat.loopRunning = true; requestAnimationFrame(splatLoop); }
+    };
   } catch (e) {
     if (document.body.contains(placeholder)) placeholder.textContent = '3DGS（プレビュー表示できませんでした：' + (e && e.message ? e.message : '不明なエラー') + '）';
   }
