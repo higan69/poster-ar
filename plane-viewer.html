@@ -43,7 +43,9 @@ function gotConfig(d) {
   if (!d || !d.objs || !d.objs.length || window.__ARCFG) return;
   window.__ARCFG = { objs: d.objs.map(function (o) {
     return { type: o.type, url: URL.createObjectURL(o.file), size: o.size, posX: o.posX, posY: o.posY, posZ: o.posZ,
-             rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, animType: o.animType, animSpeed: o.animSpeed, bytes: o.file.size };
+             rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, animType: o.animType, animSpeed: o.animSpeed, bytes: o.file.size,
+             behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
+             audio: o.audioFile ? URL.createObjectURL(o.audioFile) : null };
   }) };
   window.__cfgResolve(window.__ARCFG);
 }
@@ -191,6 +193,30 @@ function main() {
       setStatus('床や机の面にカメラを向けて、ゆっくり動かしてください。');
     }
 
+    function toggleBehavior(st) {
+      if (!st.on) {
+        st.on = true;
+        if (st.onceAction) { st.onceAction.stop(); st.onceAction.timeScale = 1; st.onceAction.paused = false; st.onceAction.play(); st.audioDelay = st.onceDur || 0; } else { st.audioDelay = 0; }
+        if (st.loopAction) { st.loopAction.stop(); st.loopAction.paused = false; st.loopAction.play(); }
+        if (st.audio && st.audioDelay <= 0) { st.audio.currentTime = 0; var ap = st.audio.play(); if (ap && ap.catch) ap.catch(function () {}); st.audioStarted = true; }
+      } else {
+        st.on = false;
+        if (st.audio) { st.audio.pause(); st.audioStarted = false; }
+        if (st.loopAction) { st.loopAction.stop(); }
+        if (st.onceAction) { st.onceAction.timeScale = -1; st.onceAction.paused = false; }
+      }
+    }
+    function behaviorHit(cx, cy) {
+      if (!camRef) return null;
+      var ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(cx * 2 - 1, -(cy * 2 - 1)), camRef);
+      for (var i = 0; i < animStates.length; i++) {
+        var st = animStates[i];
+        if (st.behavior && st.hit && ray.intersectObject(st.hit, true).length) return st;
+      }
+      return null;
+    }
+
     return {
       name: 'plane-viewer-scene',
       onStart: function () {
@@ -254,8 +280,9 @@ function main() {
             content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
           }
           animG.add(content);
-          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null };
+          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === 'tap', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };
           animStates.push(st);
+          if (o.audio) { var au = document.createElement('audio'); au.src = o.audio; au.loop = true; au.preload = 'auto'; document.body.appendChild(au); st.audio = au; }
           pending++;
           if (o.type === 'model') {
             new THREE.GLTFLoader().load(o.url, function (gltf) {
@@ -268,9 +295,15 @@ function main() {
               model.scale.setScalar(k);
               model.position.set(-center.x * k, -box.min.y * k, -center.z * k);
               content.add(model);
-              if (o.animType === 'clip' && gltf.animations && gltf.animations.length) {
+              st.hit = model;
+              if (gltf.animations && gltf.animations.length && (st.behavior || o.animType === 'clip')) {
                 st.mixer = new THREE.AnimationMixer(model);
-                gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); });
+                if (st.behavior) {
+                  gltf.animations.forEach(function (c) {
+                    if (c.name === o.clipOnce) { st.onceAction = st.mixer.clipAction(c); st.onceAction.setLoop(THREE.LoopOnce, 1); st.onceAction.clampWhenFinished = true; st.onceAction.paused = true; st.onceDur = c.duration || 0; }
+                    if (c.name === o.clipLoop) { st.loopAction = st.mixer.clipAction(c); st.loopAction.setLoop(THREE.LoopRepeat, Infinity); st.loopAction.paused = true; }
+                  });
+                } else { gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); }); }
               }
               contentDone();
             }, undefined, function () { setStatus('オブジェクトの読み込みに失敗しました。'); contentDone(); });
@@ -320,6 +353,7 @@ function main() {
           var cx = 0.5, cy = 0.5;
           var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
           if (t && typeof t.clientX === 'number') { cx = t.clientX / window.innerWidth; cy = t.clientY / window.innerHeight; }
+          if (placed) { var bh = behaviorHit(cx, cy); if (bh) { toggleBehavior(bh); return; } }
           if (!placeAt(cx, cy) && !placed) setStatus('その場所では面が取れませんでした。真ん中の輪が面に合う場所でタップしてください。');
         };
         canvas.addEventListener('touchstart', onTap, { passive: true });
@@ -334,6 +368,7 @@ function main() {
         var t = startT ? now - startT : 0;
         animStates.forEach(function (st) {
           if (st.mixer) st.mixer.update(dt);
+          if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } }
           if (st.type === 'spin') st.g.rotation.y = t * 0.9 * st.speed;
           else if (st.type === 'float') st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.05;
           else if (st.type === 'pulse') { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); }
