@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!--
+  This product includes the XR Engine software developed by Niantic Spatial, Inc.
+  Copyright © 2026 Niantic Spatial, Inc. All rights reserved.
+  License: https://github.com/8thwall/engine/blob/main/LICENSE
+-->
+<title>平面AR</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family: sans-serif; }
+  #camerafeed { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:10; pointer-events:none;
+         color:#fff; text-align:center; }
+  #status { display:inline-block; background:rgba(10,14,20,.72); border-radius:10px; padding:9px 14px;
+            font-size:15px; line-height:1.5; }
+  #barWrap { width:min(260px, 70vw); height:6px; margin:10px auto 0; background:rgba(255,255,255,.25);
+             border-radius:3px; overflow:hidden; }
+  #bar { height:100%; width:0%; background:#ffd34d; border-radius:3px; transition:width .2s; }
+  #recenter { position:fixed; right:14px; bottom:18px; z-index:11; border:0; border-radius:999px;
+              background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;
+              padding:11px 16px; }
+  #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);
+            font-size:11px; pointer-events:none; }
+</style>
+</head>
+<body>
+<canvas id="camerafeed"></canvas>
+<div id="hud"><span id="status">読み込みの準備をしています…</span><div id="barWrap"><div id="bar"></div></div></div>
+<div id="credit">平面AR／8th Wall エンジン使用</div>
+<button id="recenter" type="button">中心を合わせ直す</button>
+
+<script>
+window.__ARCFG = null;
+window.__ARCFG_PROMISE = new Promise(function (res) { window.__cfgResolve = res; });
+window.addEventListener('message', function (e) {
+  if (e.origin !== location.origin) return;
+  var d = e.data || {};
+  if (d.type === 'plane-config' && d.objFile) {
+    window.__ARCFG = {
+      objURL: URL.createObjectURL(d.objFile), objType: d.objType,
+      width: d.width, height: d.height, rotY: d.rotY,
+      animType: d.animType, animSpeed: d.animSpeed, objBytes: d.objFile.size
+    };
+    window.__cfgResolve(window.__ARCFG);
+  }
+});
+(function () {
+  var st = document.getElementById('status');
+  if (st) st.textContent = 'エディタと接続しています…';
+  setTimeout(function () {
+    if (!window.__ARCFG && st) st.textContent = 'エディタから開いてください。このページ単独では使えません。';
+  }, 15000);
+  if (window.opener) { try { window.opener.postMessage({ type: 'plane-viewer-ready' }, location.origin); } catch (e) {} }
+})();
+</script>
+<script>
+function main() {
+  var HCFG = window.__ARCFG || {};
+  var OBJ_URL = HCFG.objURL || '';
+  var OBJ_TYPE = HCFG.objType || 'model';
+  var WIDTH = HCFG.width !== undefined ? HCFG.width : 1;
+  var HEIGHT = HCFG.height !== undefined ? HCFG.height : 0;
+  var ROTY = HCFG.rotY !== undefined ? HCFG.rotY : 0;
+  var ANIM_TYPE = HCFG.animType || 'none';
+  var ANIM_SPEED = HCFG.animSpeed !== undefined ? HCFG.animSpeed : 1;
+  var OBJ_BYTES = HCFG.objBytes !== undefined ? HCFG.objBytes : 0;
+
+  var statusEl = document.getElementById('status');
+  var barEl = document.getElementById('bar');
+  var barWrap = document.getElementById('barWrap');
+  function setStatus(t) { statusEl.textContent = t; }
+
+  var errShown = false;
+  function showError(msg) {
+    if (errShown) return;
+    errShown = true;
+    barWrap.style.display = 'none';
+    setStatus('エラー：' + msg);
+  }
+  window.addEventListener('error', function (e) { if (e && e.message) showError(e.message); });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    showError('起動に失敗しました' + (r && r.message ? '（' + r.message + '）' : ''));
+  });
+
+  /* ---------- preload with progress (warms the HTTP cache) ---------- */
+  var CDN = 'https://cdn.jsdelivr.net/npm/';
+  var ASSETS = [
+    [CDN + '@8thwall/engine-binary@1/dist/xr.js', 1036695, 'エンジン本体'],
+    [CDN + '@8thwall/engine-binary@1/dist/xr-slam.js', 5538007, '平面認識（SLAM）'],
+    [CDN + '@8thwall/engine-binary@1/dist/resources/media-worker.js', 4995543, '映像処理'],
+    [CDN + '@8thwall/engine-binary@1/dist/resources/semantics-worker.js', 4998145, '映像処理'],
+    [CDN + '@8thwall/engine-binary@1/dist/resources/semantics-model.tflite', 2526160, '認識モデル'],
+    [CDN + 'three@0.128.0/build/three.min.js', 603445, '3D描画'],
+    [CDN + 'three@0.128.0/examples/js/loaders/GLTFLoader.js', 96550, 'モデル読み込み'],
+    [CDN + '@8thwall/xrextras@1.0.0/dist/xrextras.js', 131921, '補助機能'],
+    [CDN + '@8thwall/landing-page@1.0.0/dist/landing-page.js', 120316, '補助機能'],
+    [OBJ_URL, OBJ_BYTES, 'オブジェクト']
+  ];
+  var TOTAL = 0, received = ASSETS.map(function () { return 0; });
+  ASSETS.forEach(function (a) { TOTAL += a[1]; });
+  var currentName = '';
+
+  function renderProgress() {
+    var got = 0; received.forEach(function (n) { got += n; });
+    var pct = TOTAL > 0 ? Math.min(100, Math.floor(got / TOTAL * 100)) : 100;
+    barEl.style.width = pct + '%';
+    setStatus('読み込み中… ' + pct + '%（' + (got / 1048576).toFixed(1) + ' / ' + (TOTAL / 1048576).toFixed(1) + ' MB）' + (currentName ? '：' + currentName : ''));
+    return pct;
+  }
+
+  function fetchAsset(i) {
+    var a = ASSETS[i];
+    currentName = a[2];
+    return fetch(a[0]).then(function (res) {
+      if (!res.ok || !res.body || !res.body.getReader) { received[i] = a[1]; renderProgress(); return; }
+      var reader = res.body.getReader();
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) { received[i] = a[1]; renderProgress(); return; }
+          received[i] = Math.min(a[1], received[i] + r.value.byteLength);
+          renderProgress();
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function () { received[i] = a[1]; renderProgress(); });
+  }
+
+  function preloadAll() {
+    var next = 0;
+    function worker() {
+      if (next >= ASSETS.length) return Promise.resolve();
+      var i = next++;
+      return fetchAsset(i).then(worker);
+    }
+    return Promise.all([worker(), worker(), worker()]).then(function () { barEl.style.width = '100%'; });
+  }
+
+  function loadScript(src, attrs) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      if (attrs) Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  /* ---------- AR scene ---------- */
+  var HIT_TYPES = ['FEATURE_POINT', 'ESTIMATED_SURFACE', 'DETECTED_SURFACE'];
+
+  var sceneModule = function () {
+    var placeGroup = null, yawGroup = null, animG = null, reticle = null, camRef = null;
+    var mixer = null, startT = 0, lastNow = 0;
+    var contentReady = false, placed = false, lastHitOk = false;
+
+    function faceCamera() {
+      if (!camRef || !placeGroup) return;
+      var cp = new THREE.Vector3();
+      camRef.getWorldPosition(cp);
+      var dx = cp.x - placeGroup.position.x, dz = cp.z - placeGroup.position.z;
+      yawGroup.rotation.y = Math.atan2(dx, dz) + ROTY * Math.PI / 180;
+    }
+
+    function placeAt(x, y) {
+      var hits = XR8.XrController.hitTest(x, y, HIT_TYPES);
+      if (!hits || !hits.length || !placeGroup) return false;
+      var h = hits[0];
+      placeGroup.position.copy(h.position);
+      placeGroup.quaternion.copy(h.rotation);
+      faceCamera();
+      placeGroup.visible = true;
+      placed = true;
+      setStatus('置きました。タップで置き直せます。歩き回って追従を見てください。');
+      return true;
+    }
+
+    function contentDone() {
+      contentReady = true;
+      setStatus('床や机の面にカメラを向けて、ゆっくり動かしてください。');
+    }
+
+    return {
+      name: 'plane-viewer-scene',
+      onStart: function () {
+        barWrap.style.display = 'none';
+        startT = performance.now() / 1000;
+        var s = XR8.Threejs.xrScene();
+        var scene = s.scene, camera = s.camera;
+        camRef = camera;
+        camera.near = 0.05; camera.far = 200;
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        var dir = new THREE.DirectionalLight(0xffffff, 0.85);
+        dir.position.set(3, 6, 2);
+        scene.add(dir);
+
+        reticle = new THREE.Group();
+        var ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.085, 0.105, 40),
+          new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        reticle.add(ring);
+        var dot = new THREE.Mesh(
+          new THREE.CircleGeometry(0.016, 20),
+          new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+        );
+        dot.rotation.x = -Math.PI / 2;
+        reticle.add(dot);
+        reticle.visible = false;
+        scene.add(reticle);
+
+        placeGroup = new THREE.Group();
+        placeGroup.visible = false;
+        yawGroup = new THREE.Group();
+        placeGroup.add(yawGroup);
+        var animG2 = new THREE.Group();
+        yawGroup.add(animG2);
+        animG = animG2;
+        var content = new THREE.Group();
+        content.position.y = HEIGHT;
+        animG.add(content);
+        scene.add(placeGroup);
+
+        setStatus('オブジェクトを読み込んでいます…');
+        if (OBJ_TYPE === 'model') {
+          new THREE.GLTFLoader().load(OBJ_URL, function (gltf) {
+            var model = gltf.scene;
+            var box = new THREE.Box3().setFromObject(model);
+            var size = new THREE.Vector3(); box.getSize(size);
+            var center = new THREE.Vector3(); box.getCenter(center);
+            var maxDim = Math.max(size.x, size.z) || 1;
+            var k = WIDTH / maxDim;
+            model.scale.setScalar(k);
+            model.position.set(-center.x * k, -box.min.y * k, -center.z * k);
+            content.add(model);
+            if (ANIM_TYPE === 'clip' && gltf.animations && gltf.animations.length) {
+              mixer = new THREE.AnimationMixer(model);
+              gltf.animations.forEach(function (c) { mixer.clipAction(c).play(); });
+            }
+            contentDone();
+          }, undefined, function () { setStatus('オブジェクトの読み込みに失敗しました。'); });
+        } else if (OBJ_TYPE === 'image') {
+          new THREE.TextureLoader().load(OBJ_URL, function (tex) {
+            var iw = tex.image.width || 1, ih = tex.image.height || 1;
+            var h = WIDTH * ih / iw;
+            var mesh = new THREE.Mesh(
+              new THREE.PlaneGeometry(WIDTH, h),
+              new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
+            );
+            mesh.position.y = h / 2;
+            content.add(mesh);
+            contentDone();
+          }, undefined, function () { setStatus('オブジェクトの読み込みに失敗しました。'); });
+        } else if (OBJ_TYPE === 'video') {
+          var v = document.createElement('video');
+          v.src = OBJ_URL;
+          v.loop = true; v.muted = true; v.playsInline = true; v.autoplay = true;
+          v.setAttribute('webkit-playsinline', '');
+          v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+          document.body.appendChild(v);
+          var vp = v.play(); if (vp && vp.catch) vp.catch(function () {});
+          v.addEventListener('loadedmetadata', function () {
+            var iw = v.videoWidth || 16, ih = v.videoHeight || 9;
+            var h = WIDTH * ih / iw;
+            var tex = new THREE.VideoTexture(v);
+            var mesh = new THREE.Mesh(
+              new THREE.PlaneGeometry(WIDTH, h),
+              new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
+            );
+            mesh.position.y = h / 2;
+            content.add(mesh);
+            contentDone();
+          });
+        } else {
+          setStatus('このオブジェクトは平面モードでは表示できません。');
+        }
+
+        var canvas = document.getElementById('camerafeed');
+        var onTap = function (e) {
+          if (!contentReady) return;
+          var cx = 0.5, cy = 0.5;
+          var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+          if (t && typeof t.clientX === 'number') { cx = t.clientX / window.innerWidth; cy = t.clientY / window.innerHeight; }
+          if (!placeAt(cx, cy) && !placed) setStatus('その場所では面が取れませんでした。真ん中の輪が面に合う場所でタップしてください。');
+        };
+        canvas.addEventListener('touchstart', onTap, { passive: true });
+        canvas.addEventListener('click', onTap);
+        document.getElementById('recenter').addEventListener('click', function () { XR8.XrController.recenter(); });
+        XR8.XrController.recenter();
+      },
+      onUpdate: function () {
+        var now = performance.now() / 1000;
+        var dt = lastNow ? Math.min(0.1, now - lastNow) : 0;
+        lastNow = now;
+        var t = startT ? now - startT : 0;
+        if (mixer) mixer.update(dt);
+        if (animG) {
+          if (ANIM_TYPE === 'spin') animG.rotation.y = t * 0.9 * ANIM_SPEED;
+          else if (ANIM_TYPE === 'float') animG.position.y = Math.sin(t * 1.8 * ANIM_SPEED) * 0.05;
+          else if (ANIM_TYPE === 'pulse') { var ps = 1 + 0.08 * Math.sin(t * 2.2 * ANIM_SPEED); animG.scale.setScalar(ps); }
+        }
+        if (!reticle) return;
+        var hits = XR8.XrController.hitTest(0.5, 0.5, HIT_TYPES);
+        if (hits && hits.length) {
+          reticle.position.copy(hits[0].position);
+          reticle.quaternion.copy(hits[0].rotation);
+          reticle.visible = true;
+          if (!placed && contentReady && !lastHitOk) setStatus('面を捉えました。タップで置けます。');
+          lastHitOk = true;
+        } else {
+          reticle.visible = false;
+          if (!placed && contentReady && lastHitOk) setStatus('面を探しています… ゆっくり動かしてください。');
+          lastHitOk = false;
+        }
+      }
+    };
+  };
+
+  var started = false;
+  var onxrloaded = function () {
+   try {
+    setStatus('エンジンを起動しています…（カメラ許可の確認が出ます）');
+    setTimeout(function () {
+      if (!started) setStatus('起動に時間がかかっています。カメラ許可の表示が出ていたら許可してください。出ていない場合は読み直してください。');
+    }, 45000);
+    XR8.addCameraPipelineModules([
+      XR8.GlTextureRenderer.pipelineModule(),
+      XR8.Threejs.pipelineModule(),
+      XR8.XrController.pipelineModule(),
+      window.LandingPage.pipelineModule(),
+      XRExtras.FullWindowCanvas.pipelineModule(),
+      XRExtras.Loading.pipelineModule(),
+      XRExtras.RuntimeError.pipelineModule(),
+      sceneModule()
+    ]);
+    XR8.run({
+      canvas: document.getElementById('camerafeed'),
+      allowedDevices: XR8.XrConfig.device().ANY
+    });
+   } catch (e) {
+    showError('エンジン起動時に失敗しました（' + (e && e.message ? e.message : e) + '）');
+   }
+  };
+
+  /* ---------- boot ---------- */
+  renderProgress();
+  preloadAll().then(function () {
+    setStatus('プログラムを読み込んでいます…');
+    return loadScript(CDN + 'three@0.128.0/build/three.min.js')
+      .then(function () { return loadScript(CDN + 'three@0.128.0/examples/js/loaders/GLTFLoader.js'); })
+      .then(function () { return loadScript(CDN + '@8thwall/xrextras@1.0.0/dist/xrextras.js'); })
+      .then(function () { return loadScript(CDN + '@8thwall/landing-page@1.0.0/dist/landing-page.js'); });
+  }).then(function () {
+    if (window.XR8) { onxrloaded(); return; }
+    window.addEventListener('xrloaded', onxrloaded);
+    return loadScript(CDN + '@8thwall/engine-binary@1/dist/xr.js', {
+      'data-preload-chunks': 'slam', 'crossorigin': 'anonymous', 'async': ''
+    });
+  }).catch(function () {
+    setStatus('読み込みに失敗しました。通信環境を確認して、読み直してください。');
+  });
+
+  var mo = new MutationObserver(function () {
+    if (barWrap.style.display === 'none') { started = true; mo.disconnect(); }
+  });
+  mo.observe(barWrap, { attributes: true, attributeFilter: ['style'] });
+}
+if (window.__ARCFG_PROMISE) {
+  window.__ARCFG_PROMISE.then(function (c) { window.__ARCFG = c; main(); });
+} else {
+  main();
+}
+</script>
+</body>
+</html>
