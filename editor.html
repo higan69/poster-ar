@@ -185,7 +185,7 @@
 <section>
   <h2><span class="no">4</span><span id="step4Title">的の作成・テスト・書き出し</span></h2>
   <p class="desc" id="step4Desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
-  <p class="note" id="planeStep4Note" style="display:none">平面モードでは「的」は不要です。そのままテスト／書き出しできます。</p>
+  <p class="note" id="planeStep4Note" style="display:none">平面モードでは「的」は不要です。ARテストは別タブで開きます（センサー許可の都合です）。</p>
   <div class="row">
     <button class="act" id="testBtn" disabled>ARテスト</button>
     <button class="act ghost" id="exportBtn" disabled>書き出す（ZIP）</button>
@@ -280,7 +280,7 @@ function applyMode() {
   $('#planeStep4Note').style.display = plane ? 'block' : 'none';
   $('#step4Title').textContent = plane ? 'テスト・書き出し' : '的の作成・テスト・書き出し';
   $('#step4Desc').textContent = plane
-    ? '「ARテスト」でこのページの中で試せます。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。平面モードでは「的」は不要です。'
+    ? '「ARテスト」を押すと別タブで開いて試せます。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。平面モードでは「的」は不要です。'
     : '「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。';
   $('#zipNote').textContent = plane ? PLANE_ZIP_NOTE : IMG_ZIP_NOTE;
   $('#pvNote').textContent = plane
@@ -1172,12 +1172,14 @@ function buildPlaneViewer(objURL) {
 
 /* ---------- AR test (in-page) ---------- */
 let testMindURL = null;
+let testPageURL = null;
 $('#testBtn').addEventListener('click', async () => {
   if (S.mode === 'plane') {
-    $('#testFrame').srcdoc = buildPlaneViewer(S.objURL);
-    $('#testOverlay').style.display = 'block';
-    $('#testClose').style.display = 'block';
-    setStatus('');
+    const html = buildPlaneViewer(S.objURL);
+    if (testPageURL) URL.revokeObjectURL(testPageURL);
+    testPageURL = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    window.open(testPageURL, '_blank');
+    setStatus('テストを別タブで開きました。平面モードはセンサー許可の都合で埋め込み表示では動かないためです。終わったらタブを閉じてください。', 'ok');
     return;
   }
   try {
