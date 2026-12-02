@@ -29,7 +29,7 @@
 <body>
 <canvas id="camerafeed"></canvas>
 <div id="hud"><span id="status">読み込みの準備をしています…</span><div id="barWrap"><div id="bar"></div></div></div>
-<div id="credit">平面配置テスト／8th Wall エンジン使用</div>
+<div id="credit">平面配置テスト v3／8th Wall エンジン使用</div>
 <button id="recenter" type="button">中心を合わせ直す</button>
 
 <script>
@@ -105,6 +105,19 @@
       document.head.appendChild(s);
     });
   }
+
+  var errShown = false;
+  function showError(msg) {
+    if (errShown) return;
+    errShown = true;
+    barWrap.style.display = 'none';
+    setStatus('エラー：' + msg);
+  }
+  window.addEventListener('error', function (e) { if (e && e.message) showError(e.message); });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    showError('起動に失敗しました' + (r && r.message ? '（' + r.message + '）' : ''));
+  });
 
   /* ---------- AR scene (same as before) ---------- */
   var HIT_TYPES = ['FEATURE_POINT', 'ESTIMATED_SURFACE', 'DETECTED_SURFACE'];
@@ -204,7 +217,11 @@
 
   var started = false;
   var onxrloaded = function () {
+   try {
     setStatus('エンジンを起動しています…（カメラ許可の確認が出ます）');
+    setTimeout(function () {
+      if (!started) setStatus('起動に時間がかかっています。カメラ許可の表示が出ていたら許可してください。出ていない場合は読み直してください。');
+    }, 45000);
     XR8.addCameraPipelineModules([
       XR8.GlTextureRenderer.pipelineModule(),
       XR8.Threejs.pipelineModule(),
@@ -220,9 +237,9 @@
       allowedDevices: XR8.XrController.device().ANY,
       cameraConfig: { direction: XR8.XrController.camera().BACK }
     });
-    setTimeout(function () {
-      if (!started) setStatus('起動に時間がかかっています。カメラ許可の表示が出ていたら許可してください。出ていない場合は読み直してください。');
-    }, 45000);
+   } catch (e) {
+    showError('エンジン起動時に失敗しました（' + (e && e.message ? e.message : e) + '）');
+   }
   };
 
   /* ---------- boot ---------- */
