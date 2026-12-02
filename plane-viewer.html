@@ -23,6 +23,8 @@
               background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;
               padding:11px 16px; }
   #soundBtn { position:fixed; left:50%; transform:translateX(-50%); bottom:18px; z-index:2000; border:0;
+  }
+  #audioBtn { position:fixed; left:14px; bottom:18px; z-index:2000; border:0;
               border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; font-size:14px;
               font-weight:700; padding:11px 16px; display:none; }
   #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);
@@ -35,6 +37,7 @@
 <div id="credit">平面AR／8th Wall エンジン使用</div>
 <button id="recenter" type="button">中心を合わせ直す</button>
 <button id="soundBtn" type="button">音声：オフ</button>
+<button id="audioBtn" type="button" style="display:none">音声を再生</button>
 
 <script>
 window.__ARCFG = null;
@@ -190,6 +193,7 @@ function main() {
       pending--;
       if (pending > 0) return;
       contentReady = true;
+      if (window.__updAudioBtn) window.__updAudioBtn();
       setStatus('床や机の面にカメラを向けて、ゆっくり動かしてください。');
     }
 
@@ -205,6 +209,7 @@ function main() {
         if (st.loopAction) { st.loopAction.stop(); }
         if (st.onceAction) { st.onceAction.timeScale = -1; st.onceAction.paused = false; }
       }
+      if (st.audioObj && window.__updAudioBtn) window.__updAudioBtn();
     }
     function behaviorHit(cx, cy) {
       if (!camRef) return null;
@@ -212,7 +217,7 @@ function main() {
       ray.setFromCamera(new THREE.Vector2(cx * 2 - 1, -(cy * 2 - 1)), camRef);
       for (var i = 0; i < animStates.length; i++) {
         var st = animStates[i];
-        if (st.behavior && st.hit && ray.intersectObject(st.hit, true).length) return st;
+        if ((st.behavior || st.audioObj) && st.hit && ray.intersectObject(st.hit, true).length) return st;
       }
       return null;
     }
@@ -253,6 +258,20 @@ function main() {
         yawGroup = new THREE.Group();
         placeGroup.add(yawGroup);
         scene.add(placeGroup);
+
+        var ab = document.getElementById('audioBtn');
+        window.__updAudioBtn = function () {
+          var abs = animStates.filter(function (s) { return s.audioObj; });
+          if (!abs.length) return;
+          ab.style.display = 'block';
+          ab.textContent = abs.some(function (s) { return s.on; }) ? '音声を停止' : '音声を再生';
+        };
+        ab.addEventListener('click', function () {
+          var abs = animStates.filter(function (s) { return s.audioObj; });
+          var anyOn = abs.some(function (s) { return s.on; });
+          abs.forEach(function (s) { if (s.on === anyOn) toggleBehavior(s); });
+          window.__updAudioBtn();
+        });
 
         var sb = document.getElementById('soundBtn');
         sb.addEventListener('click', function () {
@@ -319,6 +338,27 @@ function main() {
               content.add(mesh);
               contentDone();
             }, undefined, function () { setStatus('オブジェクトの読み込みに失敗しました。'); contentDone(); });
+          } else if (o.type === 'audio') {
+            var acv = document.createElement('canvas'); acv.width = 256; acv.height = 256;
+            var actx = acv.getContext('2d');
+            actx.fillStyle = 'rgba(23,58,94,0.88)'; actx.beginPath();
+            if (actx.roundRect) { actx.roundRect(8, 8, 240, 240, 36); } else { actx.rect(8, 8, 240, 240); }
+            actx.fill();
+            actx.fillStyle = '#ffffff'; actx.beginPath();
+            actx.moveTo(62, 108); actx.lineTo(96, 108); actx.lineTo(140, 74); actx.lineTo(140, 182); actx.lineTo(96, 148); actx.lineTo(62, 148); actx.closePath(); actx.fill();
+            actx.strokeStyle = '#ffffff'; actx.lineWidth = 13; actx.lineCap = 'round';
+            actx.beginPath(); actx.arc(158, 128, 26, -1.1, 1.1); actx.stroke();
+            actx.beginPath(); actx.arc(158, 128, 50, -1.1, 1.1); actx.stroke();
+            var atex = new THREE.CanvasTexture(acv);
+            var amesh = new THREE.Mesh(
+              new THREE.PlaneGeometry(o.size, o.size),
+              new THREE.MeshBasicMaterial({ map: atex, transparent: true, side: THREE.DoubleSide })
+            );
+            amesh.position.y = o.size / 2;
+            content.add(amesh);
+            st.hit = amesh; st.audioObj = true;
+            var au3 = document.createElement('audio'); au3.src = o.url; au3.loop = true; au3.preload = 'auto'; document.body.appendChild(au3); st.audio = au3;
+            contentDone();
           } else if (o.type === 'video') {
             var v = document.createElement('video');
             v.src = o.url;
