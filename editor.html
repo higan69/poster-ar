@@ -259,7 +259,8 @@ function refreshButtons() {
   $('#testBtn').disabled = !ok;
   $('#exportBtn').disabled = !ok;
   const mn = $('#objMissingNote');
-  if (missing.length) {
+  const started = !!S.targetFile || objs.some((o, i) => ((i === cur) ? !!S.objFile : !!o.objFile));
+  if (missing.length && started) {
     mn.style.display = 'block';
     mn.textContent = 'オブジェクト' + missing.join('・') + 'にファイルが選ばれていません。②で選んでください（テスト・書き出しは全オブジェクトにファイルが必要です）。';
   } else mn.style.display = 'none';
@@ -469,26 +470,40 @@ async function onObjFile(f) {
   const v = $('#objVideo'), im = $('#objImg');
   v.style.display = 'none'; im.style.display = 'none';
   S.objW = 0; S.objH = 0;
-  if (S.objType === 'video') {
-    v.src = S.objURL;
-    await new Promise((res) => { v.onloadedmetadata = res; });
-    S.objW = v.videoWidth; S.objH = v.videoHeight;
-    v.style.display = 'block';
-    v.play().catch(() => {});
-    $('#objMeta').textContent = '動画： ' + S.objW + ' × ' + S.objH + ' px';
-  } else if (S.objType === 'image') {
-    const img = await loadImg(S.objURL);
-    S.objW = img.naturalWidth; S.objH = img.naturalHeight;
-    im.src = S.objURL;
-    im.style.display = 'block';
-    $('#objMeta').textContent = '画像： ' + S.objW + ' × ' + S.objH + ' px';
-  } else if (S.objType === 'splat') {
-    S.objBytes = new Uint8Array(await f.arrayBuffer());
-    $('#objMeta').textContent = '3DGSスプラット： ' + (f.size / 1048576).toFixed(1) + ' MB（.' + f.name.split('.').pop().toLowerCase() + '）';
-  } else {
-    $('#objMeta').textContent = '3Dモデル（GLB）： ' + Math.round(f.size / 1024) + ' KB';
-  }
   $('#objThumbs').style.display = 'flex';
+  refreshButtons();
+  refreshObjBar();
+  try {
+    if (S.objType === 'video') {
+      v.src = S.objURL;
+      await new Promise((res) => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; res(); } };
+        v.onloadedmetadata = fin;
+        v.onerror = fin;
+        setTimeout(fin, 6000);
+      });
+      S.objW = v.videoWidth || 0; S.objH = v.videoHeight || 0;
+      v.style.display = 'block';
+      v.play().catch(() => {});
+      $('#objMeta').textContent = S.objW ? ('動画： ' + S.objW + ' × ' + S.objH + ' px') : '動画（サイズは読み取れませんでした）';
+    } else if (S.objType === 'image') {
+      try {
+        const img = await loadImg(S.objURL);
+        S.objW = img.naturalWidth; S.objH = img.naturalHeight;
+        im.src = S.objURL;
+        im.style.display = 'block';
+        $('#objMeta').textContent = '画像： ' + S.objW + ' × ' + S.objH + ' px';
+      } catch (e) {
+        $('#objMeta').textContent = '画像（サイズは読み取れませんでした）';
+      }
+    } else if (S.objType === 'splat') {
+      S.objBytes = new Uint8Array(await f.arrayBuffer());
+      $('#objMeta').textContent = '3DGSスプラット： ' + (f.size / 1048576).toFixed(1) + ' MB（.' + f.name.split('.').pop().toLowerCase() + '）';
+    } else {
+      $('#objMeta').textContent = '3Dモデル（GLB）： ' + Math.round(f.size / 1024) + ' KB';
+    }
+  } catch (e) {}
   updatePreview();
   refreshButtons();
   refreshObjBar();
@@ -508,6 +523,7 @@ const DROP_TXT = {
 $('#objTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-type]');
   if (!btn) return;
+  if (btn.dataset.type === S.objType && S.objFile) return;
   document.querySelectorAll('#objTabs button').forEach((b) => b.classList.toggle('on', b === btn));
   S.objType = btn.dataset.type;
   S.objFile = null; S.objURL = null; S.objW = 0; S.objH = 0; S.objBytes = null;
