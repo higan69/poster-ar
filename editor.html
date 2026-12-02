@@ -191,7 +191,7 @@
 
 <section>
   <h2><span class="no">4</span><span id="step4Title">的の作成・テスト・書き出し</span></h2>
-  <p class="desc" id="step4Desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
+  <p class="desc" id="step4Desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストは別タブで開きます（カメラ許可の都合です）。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
   <p class="note" id="planeStep4Note" style="display:none">平面モードでは「的」は不要です。ARテストは別タブで開きます（センサー許可の都合です）。</p>
   <p class="note" id="objMissingNote" style="display:none; color:#b91c1c; font-weight:700"></p>
   <div class="row">
@@ -396,7 +396,7 @@ function applyMode() {
   $('#step4Title').textContent = plane ? 'テスト・書き出し' : '的の作成・テスト・書き出し';
   $('#step4Desc').textContent = plane
     ? '「ARテスト」を押すと別タブで開いて試せます。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。平面モードでは「的」は不要です。'
-    : '「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストはこのページの中でカメラを使います。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。';
+    : '「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストは別タブで開きます（カメラ許可の都合です）。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。';
   $('#zipNote').textContent = plane ? PLANE_ZIP_NOTE : IMG_ZIP_NOTE;
   $('#pvNote').textContent = plane
     ? 'プレビューは目安です。実際の置き場所はARの中でタップして決めます。'
@@ -827,9 +827,6 @@ export const sRGBEncoding = SRGBColorSpace;`;
 function buildViewer(mindURL, objURLs, targetURL) {
   const p = PRESETS[$('#stability').value];
   const cfgs = objs.map((o, i) => { const c = objCfg(o, 'image'); c.url = objURLs[i]; return c; });
-  const hasVideo = cfgs.some((c) => c.type === 'video');
-  const videosHTML = cfgs.map((c, i) => c.type === 'video'
-    ? '<video class="objVideo" id="vid' + i + '" src="' + c.url + '" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>\n' : '').join('');
   return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
 '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">\n' +
 '<title>ポスターAR</title>\n<style>\n' +
@@ -856,23 +853,37 @@ function buildViewer(mindURL, objURLs, targetURL) {
 '<div id="scan-guide"><div class="frame"><img src="' + targetURL + '" alt=""><p>この印刷物全体が映るように<br>カメラを向けてください</p></div></div>\n' +
 '<div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>\n' +
 '<button id="play-btn">▶ タップで開始</button>\n' +
-(hasVideo ? '<button id="sound-btn">音声：オフ</button>\n' : '') +
-videosHTML +
 '<script type="module">\n' +
 "import * as THREE from 'three';\n" +
 "import { MindARThree } from 'mindar-image-three';\n" +
 "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\n" +
-'var OBJS = ' + JSON.stringify(cfgs) + ';\n' +
+'var BAKED_OBJS = ' + JSON.stringify(cfgs) + ';\n' +
+'var BAKED_MIND = "' + mindURL + '";\n' +
+'var BAKED_PRESET = { filterMinCF: ' + p.filterMinCF + ', filterBeta: ' + p.filterBeta + ', missTolerance: ' + p.missTolerance + ', warmupTolerance: ' + p.warmupTolerance + ' };\n' +
+'function main() {\n' +
+'var OBJS = window.__AR_OBJS || BAKED_OBJS;\n' +
+'var MIND_URL = window.__AR_MIND || BAKED_MIND;\n' +
+'var P = window.__AR_PRESET || BAKED_PRESET;\n' +
 "var guide = document.querySelector('#scan-guide');\n" +
 "var playBtn = document.querySelector('#play-btn');\n" +
 "var errBox = document.querySelector('#err');\n" +
+'if (window.__AR_TARGET) { var gi = guide.querySelector("img"); if (gi) gi.src = window.__AR_TARGET; }\n' +
+'OBJS.forEach(function (o, idx) {\n' +
+'  if (o.type !== "video") return;\n' +
+'  var ve = document.createElement("video");\n' +
+'  ve.className = "objVideo"; ve.id = "vid" + idx; ve.src = o.url;\n' +
+'  ve.loop = true; ve.muted = true; ve.playsInline = true; ve.preload = "auto";\n' +
+'  ve.setAttribute("playsinline", ""); ve.setAttribute("webkit-playsinline", ""); ve.crossOrigin = "anonymous";\n' +
+'  document.body.appendChild(ve);\n' +
+'});\n' +
 'var videos = Array.prototype.slice.call(document.querySelectorAll(".objVideo"));\n' +
+'var camStuck = false;\n' +
 'function tryPlayPoster() { videos.forEach(function (v) { var p = v.play(); if (p !== undefined) { p.then(function () { if (!camStuck) playBtn.style.display = "none"; }).catch(function () {}); } }); }\n' +
 'var mindarThree = new MindARThree({\n' +
 "  container: document.querySelector('#container'),\n" +
-"  imageTargetSrc: '" + mindURL + "',\n" +
-'  filterMinCF: ' + p.filterMinCF + ', filterBeta: ' + p.filterBeta + ',\n' +
-'  missTolerance: ' + p.missTolerance + ', warmupTolerance: ' + p.warmupTolerance + ',\n' +
+'  imageTargetSrc: MIND_URL,\n' +
+'  filterMinCF: P.filterMinCF, filterBeta: P.filterBeta,\n' +
+'  missTolerance: P.missTolerance, warmupTolerance: P.warmupTolerance,\n' +
 "  uiLoading: 'no', uiScanning: 'no', uiError: 'no'\n});\n" +
 'var renderer = mindarThree.renderer;\nvar scene = mindarThree.scene;\nvar camera = mindarThree.camera;\n' +
 'scene.add(new THREE.AmbientLight(0xffffff, 1.4));\n' +
@@ -931,13 +942,14 @@ videosHTML +
 '});\n' +
 'anchor.onTargetFound = function () { guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (videos.some(function (v) { return v.paused; })) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };\n' +
 'anchor.onTargetLost = function () { guide.style.display = "flex"; videos.forEach(function (v) { v.pause(); }); };\n' +
-'var camStuck = false;\nvar camChecks = 0;\n' +
+'var camChecks = 0;\n' +
 'function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }\n' +
 'var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);\n' +
 'playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });\n' +
-'var soundBtn = document.querySelector("#sound-btn");\n' +
-'if (soundBtn && videos.length) { soundBtn.addEventListener("click", function () { var toMute = videos[0].muted ? false : true; videos.forEach(function (v) { v.muted = toMute; if (!v.muted && v.paused) { var p2 = v.play(); if (p2 !== undefined) p2.catch(function () {}); } }); soundBtn.textContent = toMute ? "音声：オフ" : "音声：オン"; }); }\n' +
+'if (videos.length) { var soundBtn = document.createElement("button"); soundBtn.id = "sound-btn"; soundBtn.textContent = "音声：オフ"; document.body.appendChild(soundBtn); soundBtn.addEventListener("click", function () { var toMute = videos[0].muted ? false : true; videos.forEach(function (v) { v.muted = toMute; if (!v.muted && v.paused) { var p2 = v.play(); if (p2 !== undefined) p2.catch(function () {}); } }); soundBtn.textContent = toMute ? "音声：オフ" : "音声：オン"; }); }\n' +
 'mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
+'}\n' +
+'if (window.__ARCFG_PROMISE) { window.__ARCFG_PROMISE.then(function () { main(); }); } else { main(); }\n' +
 '<\/script>\n</body>\n</html>';
 }
 
@@ -1332,7 +1344,27 @@ function buildPlaneViewer(objURLs) {
   return PLANE_VIEWER_TEMPLATE.split('%%OBJS%%').join(JSON.stringify(cfgs));
 }
 
-/* ---------- AR test (in-page) ---------- */
+/* ---------- AR test ---------- */
+let imageTestWin = null;
+let pendingImageCfg = null;
+function sendImageConfig(target) {
+  if (!pendingImageCfg) return;
+  if (target && target.postMessage) { try { target.postMessage(pendingImageCfg, location.origin); } catch (err) {} }
+  if (imageBC) { try { imageBC.postMessage(pendingImageCfg); } catch (err) {} }
+}
+let imageBC = null;
+try {
+  imageBC = new BroadcastChannel('poster-ar-image');
+  imageBC.onmessage = (e) => {
+    if (e.data && e.data.type === 'image-viewer-ready') sendImageConfig(null);
+  };
+} catch (err) {}
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  if (!e.data || e.data.type !== 'image-viewer-ready') return;
+  sendImageConfig(imageTestWin || e.source);
+});
+
 let testMindURL = null;
 let planeTestWin = null;
 function sendPlaneConfig(target) {
@@ -1371,16 +1403,28 @@ $('#testBtn').addEventListener('click', async () => {
     setStatus('テストを別タブで開きました。平面モードはカメラ・センサー許可の都合で、正式なURLのページから開く形にしています。終わったらタブを閉じてください。', 'ok');
     return;
   }
+  const viewerURL = new URL('image-viewer.html', location.href).href;
+  imageTestWin = window.open(viewerURL, '_blank');
+  if (!imageTestWin) {
+    setStatus('ポップアップがブロックされました。書き出して開いてください。', 'ng');
+    return;
+  }
   try {
     setStatus('的を作成しています…');
-    const mind = await ensureMind();
-    if (testMindURL) URL.revokeObjectURL(testMindURL);
-    testMindURL = URL.createObjectURL(mind);
     stashObj();
-    $('#testFrame').srcdoc = buildViewer(testMindURL, objs.map((o) => o.objURL), S.targetURL);
-    $('#testOverlay').style.display = 'block';
-    $('#testClose').style.display = 'block';
-    setStatus('');
+    const mind = await ensureMind();
+    pendingImageCfg = {
+      type: 'image-config',
+      mind: mind,
+      targetFile: S.targetFile,
+      preset: PRESETS[$('#stability').value],
+      objs: objs.map((o) => {
+        const c = objCfg(o, 'image');
+        return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType };
+      })
+    };
+    sendImageConfig(imageTestWin);
+    setStatus('テストを別タブで開きました。的の作成が終わると、別タブのARが始まります。終わったらタブを閉じてください。', 'ok');
   } catch (e) {
     setStatus('的の作成に失敗しました。別の画像で試してください。', 'ng');
     $('#progWrap').style.display = 'none';
