@@ -721,6 +721,7 @@ function buildViewer(mindURL, objURL, targetURL) {
 '  #scan-guide p { margin:0; font-size:15px; line-height:1.6; }\n' +
 '  #posterVideo { position:fixed; right:0; bottom:0; width:2px; height:2px; opacity:0.01; z-index:1; pointer-events:none; }\n' +
 '  #play-btn { position:fixed; left:50%; bottom:9%; transform:translateX(-50%); z-index:40; display:none; font-size:16px; padding:12px 26px; border:none; border-radius:999px; background:#e60012; color:#fff; }\n' +
+'  #sound-btn { position:fixed; right:14px; bottom:18px; z-index:45; font-size:14px; font-weight:700; padding:11px 16px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; }\n' +
 '  #err { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; color:#fff; text-align:center; background:rgba(0,0,0,.7); font-size:15px; line-height:1.6; padding:20px; }\n' +
 '</style>\n' +
 '<script type="importmap">\n{ "imports": {\n' +
@@ -733,6 +734,7 @@ function buildViewer(mindURL, objURL, targetURL) {
 '<div id="scan-guide"><div class="frame"><img src="' + targetURL + '" alt=""><p>この印刷物全体が映るように<br>カメラを向けてください</p></div></div>\n' +
 '<div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>\n' +
 '<button id="play-btn">▶ タップで開始</button>\n' +
+(S.objType === 'video' ? '<button id="sound-btn">音声：オフ</button>\n' : '') +
 (S.objType === 'video' ? '<video id="posterVideo" src="' + objURL + '" preload="auto" loop muted playsinline webkit-playsinline crossorigin="anonymous"></video>\n' : '') +
 '<script type="module">\n' +
 "import * as THREE from 'three';\n" +
@@ -809,6 +811,8 @@ function buildViewer(mindURL, objURL, targetURL) {
 'function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }\n' +
 'var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);\n' +
 'playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });\n' +
+'var soundBtn = document.querySelector("#sound-btn");\n' +
+'if (soundBtn && video) { soundBtn.addEventListener("click", function () { video.muted = !video.muted; if (!video.muted && video.paused) { var p2 = video.play(); if (p2 !== undefined) p2.catch(function () {}); } soundBtn.textContent = video.muted ? "音声：オフ" : "音声：オン"; }); }\n' +
 'mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; if (mixer) mixer.update(dt); if (SETTINGS.animType === "spin") { animG.rotation.y = t * 0.9 * SETTINGS.animSpeed; } else if (SETTINGS.animType === "float") { animG.position.y = Math.sin(t * 1.8 * SETTINGS.animSpeed) * 0.03; } else if (SETTINGS.animType === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * SETTINGS.animSpeed); animG.scale.setScalar(ps); } renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
 '<\/script>\n</body>\n</html>';
 }
@@ -838,6 +842,9 @@ const PLANE_VIEWER_TEMPLATE =
 '  #recenter { position:fixed; right:14px; bottom:18px; z-index:2000; border:0; border-radius:999px;\n' +
 '              background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;\n' +
 '              padding:11px 16px; }\n' +
+'  #soundBtn { position:fixed; left:50%; transform:translateX(-50%); bottom:18px; z-index:2000; border:0;\n' +
+'              border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; font-size:14px;\n' +
+'              font-weight:700; padding:11px 16px; display:none; }\n' +
 '  #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);\n' +
 '            font-size:11px; pointer-events:none; }\n' +
 '</style>\n' +
@@ -847,6 +854,7 @@ const PLANE_VIEWER_TEMPLATE =
 '<div id="hud"><span id="status">読み込みの準備をしています…</span><div id="barWrap"><div id="bar"></div></div></div>\n' +
 '<div id="credit">平面AR／8th Wall エンジン使用</div>\n' +
 '<button id="recenter" type="button">中心を合わせ直す</button>\n' +
+'<button id="soundBtn" type="button">音声：オフ</button>\n' +
 '\n' +
 '<script>\n' +
 'function main() {\n' +
@@ -1063,6 +1071,13 @@ const PLANE_VIEWER_TEMPLATE =
 '          v.setAttribute(\'webkit-playsinline\', \'\');\n' +
 '          v.style.cssText = \'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;\';\n' +
 '          document.body.appendChild(v);\n' +
+'          var sb = document.getElementById(\'soundBtn\');\n' +
+'          sb.style.display = \'block\';\n' +
+'          sb.addEventListener(\'click\', function () {\n' +
+'            v.muted = !v.muted;\n' +
+'            if (!v.muted && v.paused) { var pp = v.play(); if (pp && pp.catch) pp.catch(function () {}); }\n' +
+'            sb.textContent = v.muted ? \'音声：オフ\' : \'音声：オン\';\n' +
+'          });\n' +
 '          var vp = v.play(); if (vp && vp.catch) vp.catch(function () {});\n' +
 '          v.addEventListener(\'loadedmetadata\', function () {\n' +
 '            var iw = v.videoWidth || 16, ih = v.videoHeight || 9;\n' +
