@@ -39,7 +39,7 @@ function gotConfig(d) {
   if (!d || !d.objFile || window.__ARCFG) return;
   window.__ARCFG = {
     objURL: URL.createObjectURL(d.objFile), objType: d.objType,
-    width: d.width, height: d.height, rotY: d.rotY,
+    width: d.width, height: d.height, rotY: d.rotY, rotX: d.rotX, rotZ: d.rotZ,
     animType: d.animType, animSpeed: d.animSpeed, objBytes: d.objFile.size
   };
   window.__cfgResolve(window.__ARCFG);
@@ -72,6 +72,8 @@ function main() {
   var WIDTH = HCFG.width !== undefined ? HCFG.width : 1;
   var HEIGHT = HCFG.height !== undefined ? HCFG.height : 0;
   var ROTY = HCFG.rotY !== undefined ? HCFG.rotY : 0;
+  var ROTX = HCFG.rotX !== undefined ? HCFG.rotX : 0;
+  var ROTZ = HCFG.rotZ !== undefined ? HCFG.rotZ : 0;
   var ANIM_TYPE = HCFG.animType || 'none';
   var ANIM_SPEED = HCFG.animSpeed !== undefined ? HCFG.animSpeed : 1;
   var OBJ_BYTES = HCFG.objBytes !== undefined ? HCFG.objBytes : 0;
@@ -233,6 +235,10 @@ function main() {
         animG = animG2;
         var content = new THREE.Group();
         content.position.y = HEIGHT;
+        if (OBJ_TYPE === 'model') {
+          content.rotation.x = ROTX * Math.PI / 180;
+          content.rotation.z = ROTZ * Math.PI / 180;
+        }
         animG.add(content);
         scene.add(placeGroup);
 
