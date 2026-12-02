@@ -102,7 +102,7 @@
     <button data-type="splat">3DGS（スプラット）</button>
   </div>
   <div id="splatOpts" style="display:none; margin-bottom:12px; font-size:13px;">
-    <label><input type="checkbox" id="flipSplat"> 上下が逆に見えたらチェック（スプラットの向き反転）</label>
+    <label><input type="checkbox" id="flipSplat" checked> スプラットの向き反転（ふつうはこのまま。上下が逆に見えたら外す）</label>
     <p class="note" style="margin:6px 0 0">対応形式：.spz（Scaniverseの書き出し・v4可）／.ply／.splat／.ksplat。生の .ply は数十〜数百MBになるので、配布するなら .spz への変換が前提です。</p>
   </div>
   <label class="drop" id="objDrop">
@@ -461,8 +461,8 @@ async function renderSplatPreview(placeholder) {
     const maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;
     const inner = new THREE.Group();
     inner.add(splat);
-    if (settings().flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, center.z); }
-    else { splat.position.set(-center.x, -center.y, -center.z); }
+    if (settings().flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, box.max.z); }
+    else { splat.position.set(-center.x, -center.y, -box.min.z); }
     inner.scale.setScalar(1 / maxDim);
     const holder = new THREE.Group();
     holder.add(inner);
@@ -524,7 +524,7 @@ function buildViewer(mindURL, objURL, targetURL) {
   const st = settings();
   const cfg = JSON.stringify({
     posX: st.posX, posY: st.posY, posZ: st.posZ, size: st.size,
-    rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, objW: st.objW, objH: st.objH
+    rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, flipSplat: st.flipSplat, objW: st.objW, objH: st.objH
   });
   const p = st.preset;
   const splatExt = (S.objFile && S.objType === 'splat') ? (S.objFile.name.split('.').pop() || '').toLowerCase() : '';
@@ -592,8 +592,8 @@ function buildViewer(mindURL, objURL, targetURL) {
 '    var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;\n' +
 '    var inner = new THREE.Group();\n' +
 '    inner.add(splat);\n' +
-'    if (SETTINGS.flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, center.z); }\n' +
-'    else { splat.position.set(-center.x, -center.y, -center.z); }\n' +
+'    if (SETTINGS.flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, box.max.z); }\n' +
+'    else { splat.position.set(-center.x, -center.y, -box.min.z); }\n' +
 '    inner.scale.setScalar(SETTINGS.size / maxDim);\n' +
 '    holder.add(inner);\n' +
 '  });\n' +
