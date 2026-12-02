@@ -16,6 +16,7 @@
   .objVideo { position:fixed; right:0; bottom:0; width:2px; height:2px; opacity:0.01; z-index:1; pointer-events:none; }
   #play-btn { position:fixed; left:50%; bottom:9%; transform:translateX(-50%); z-index:40; display:none; font-size:16px; padding:12px 26px; border:none; border-radius:999px; background:#e60012; color:#fff; }
   #sound-btn { position:fixed; right:14px; bottom:18px; z-index:45; font-size:14px; font-weight:700; padding:11px 16px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; }
+  #audio-btn { position:fixed; left:14px; bottom:18px; z-index:45; font-size:14px; font-weight:700; padding:11px 16px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; }
   #err { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; color:#fff; text-align:center; background:rgba(0,0,0,.7); font-size:15px; line-height:1.6; padding:20px; }
 </style>
 <script type="importmap">
@@ -92,6 +93,7 @@ var playBtn = document.querySelector('#play-btn');
 var errBox = document.querySelector('#err');
 if (window.__AR_TARGET) { var gi = guide.querySelector("img"); if (gi) gi.src = window.__AR_TARGET; }
 if (OBJS.some(function (o) { return o.behavior === "tap"; })) { document.querySelector("#hint").textContent = "印刷物にカメラを向けてください（表示されたらタップで開始）"; }
+if (OBJS.some(function (o) { return o.type === "audio"; })) { document.querySelector("#hint").textContent = "印刷物にカメラを向けてください（音声はボタンかアイコンをタップ）"; }
 OBJS.forEach(function (o, idx) {
   if (o.type !== "video") return;
   var ve = document.createElement("video");
@@ -152,6 +154,19 @@ OBJS.forEach(function (o, idx) {
     var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;
     var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: o.type === "image" }));
     animG.add(mesh);
+  } else if (o.type === "audio") {
+    var acv = document.createElement("canvas"); acv.width = 256; acv.height = 256;
+    var actx = acv.getContext("2d");
+    actx.fillStyle = "rgba(23,58,94,0.88)"; actx.beginPath(); if (actx.roundRect) { actx.roundRect(8, 8, 240, 240, 36); } else { actx.rect(8, 8, 240, 240); } actx.fill();
+    actx.fillStyle = "#ffffff"; actx.beginPath(); actx.moveTo(62, 108); actx.lineTo(96, 108); actx.lineTo(140, 74); actx.lineTo(140, 182); actx.lineTo(96, 148); actx.lineTo(62, 148); actx.closePath(); actx.fill();
+    actx.strokeStyle = "#ffffff"; actx.lineWidth = 13; actx.lineCap = "round";
+    actx.beginPath(); actx.arc(158, 128, 26, -1.1, 1.1); actx.stroke();
+    actx.beginPath(); actx.arc(158, 128, 50, -1.1, 1.1); actx.stroke();
+    var atex = new THREE.CanvasTexture(acv); atex.colorSpace = THREE.SRGBColorSpace;
+    var amesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size), new THREE.MeshBasicMaterial({ map: atex, transparent: true, side: THREE.DoubleSide }));
+    animG.add(amesh);
+    st.hit = amesh; st.audioObj = true;
+    var au3 = document.createElement("audio"); au3.src = o.url; au3.loop = true; au3.preload = "auto"; document.body.appendChild(au3); st.audio = au3;
   } else if (o.type === "model") {
     new GLTFLoader().load(o.url, function (gltf) {
       var obj = gltf.scene;
@@ -183,6 +198,8 @@ var camChecks = 0;
 function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }
 var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);
 playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });
+var audioStates = animStates.filter(function (s) { return s.audioObj; });
+if (audioStates.length) { var abtn = document.createElement("button"); abtn.id = "audio-btn"; abtn.textContent = "音声を再生"; document.body.appendChild(abtn); window.__updAudioBtn = function () { abtn.textContent = audioStates.some(function (s) { return s.on; }) ? "音声を停止" : "音声を再生"; }; abtn.addEventListener("click", function () { var anyOn = audioStates.some(function (s) { return s.on; }); audioStates.forEach(function (s) { if (s.on === anyOn) toggleBehavior(s); }); window.__updAudioBtn(); }); }
 if (videos.length) { var soundBtn = document.createElement("button"); soundBtn.id = "sound-btn"; soundBtn.textContent = "音声：オフ"; document.body.appendChild(soundBtn); soundBtn.addEventListener("click", function () { var toMute = videos[0].muted ? false : true; videos.forEach(function (v) { v.muted = toMute; if (!v.muted && v.paused) { var p2 = v.play(); if (p2 !== undefined) p2.catch(function () {}); } }); soundBtn.textContent = toMute ? "音声：オフ" : "音声：オン"; }); }
 function toggleBehavior(st) {
   if (!st.on) {
@@ -196,12 +213,13 @@ function toggleBehavior(st) {
     if (st.loopAction) { st.loopAction.stop(); }
     if (st.onceAction) { st.onceAction.timeScale = -1; st.onceAction.paused = false; }
   }
+  if (st.audioObj && window.__updAudioBtn) window.__updAudioBtn();
 }
 var rayc = new THREE.Raycaster();
 renderer.domElement.addEventListener("pointerdown", function (e) {
   var nd = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   rayc.setFromCamera(nd, camera);
-  for (var i = 0; i < animStates.length; i++) { var s2 = animStates[i]; if (s2.behavior && s2.hit && rayc.intersectObject(s2.hit, true).length) { toggleBehavior(s2); break; } }
+  for (var i = 0; i < animStates.length; i++) { var s2 = animStates[i]; if ((s2.behavior || s2.audioObj) && s2.hit && rayc.intersectObject(s2.hit, true).length) { toggleBehavior(s2); break; } }
 });
 mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } } if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });
 }
