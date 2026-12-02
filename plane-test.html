@@ -29,7 +29,7 @@
 <body>
 <canvas id="camerafeed"></canvas>
 <div id="hud"><span id="status">読み込みの準備をしています…</span><div id="barWrap"><div id="bar"></div></div></div>
-<div id="credit">平面配置テスト v3／8th Wall エンジン使用</div>
+<div id="credit">平面配置テスト v4／8th Wall エンジン使用</div>
 <button id="recenter" type="button">中心を合わせ直す</button>
 
 <script>
@@ -234,8 +234,7 @@
     ]);
     XR8.run({
       canvas: document.getElementById('camerafeed'),
-      allowedDevices: XR8.XrController.device().ANY,
-      cameraConfig: { direction: XR8.XrController.camera().BACK }
+      allowedDevices: XR8.XrConfig.device().ANY
     });
    } catch (e) {
     showError('エンジン起動時に失敗しました（' + (e && e.message ? e.message : e) + '）');
