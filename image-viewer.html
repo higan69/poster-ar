@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ポスターAR</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family:sans-serif; }
+  #container { position:fixed; inset:0; overflow:hidden; }
+  #container video, #container canvas { display:block; }
+  #hint { position:fixed; top:10px; left:0; right:0; z-index:30; color:#fff; text-align:center; font-size:12px; opacity:.8; pointer-events:none; text-shadow:0 1px 3px rgba(0,0,0,.8); }
+  #scan-guide { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; flex-direction:column; pointer-events:none; color:#fff; text-align:center; }
+  #scan-guide .frame { border:2px solid rgba(255,255,255,.85); border-radius:10px; padding:14px 18px; background:rgba(0,0,0,.45); max-width:78vw; }
+  #scan-guide img { width:34vw; max-width:170px; border-radius:4px; display:block; margin:0 auto 10px; }
+  #scan-guide p { margin:0; font-size:15px; line-height:1.6; }
+  .objVideo { position:fixed; right:0; bottom:0; width:2px; height:2px; opacity:0.01; z-index:1; pointer-events:none; }
+  #play-btn { position:fixed; left:50%; bottom:9%; transform:translateX(-50%); z-index:40; display:none; font-size:16px; padding:12px 26px; border:none; border-radius:999px; background:#e60012; color:#fff; }
+  #sound-btn { position:fixed; right:14px; bottom:18px; z-index:45; font-size:14px; font-weight:700; padding:11px 16px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; }
+  #err { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; color:#fff; text-align:center; background:rgba(0,0,0,.7); font-size:15px; line-height:1.6; padding:20px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./three-shim.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/",
+  "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js",
+  "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+} }
+</script>
+</head>
+<body>
+<div id="container"></div>
+<div id="hint">印刷物にカメラを向けてください</div>
+<div id="scan-guide"><div class="frame"><img src="" alt=""><p>この印刷物全体が映るように<br>カメラを向けてください</p></div></div>
+<div id="err">カメラを起動できませんでした。<br>ブラウザのカメラ許可を確認してください。</div>
+<button id="play-btn">▶ タップで開始</button>
+<script>
+window.__ARCFG_PROMISE = new Promise(function (res) { window.__cfgResolve = res; });
+function gotConfig(d) {
+  if (!d || !d.mind || !d.objs || window.__AR_MIND) return;
+  window.__AR_MIND = URL.createObjectURL(d.mind);
+  window.__AR_TARGET = d.targetFile ? URL.createObjectURL(d.targetFile) : '';
+  window.__AR_PRESET = d.preset || null;
+  window.__AR_OBJS = d.objs.map(function (o) {
+    return { type: o.type, url: URL.createObjectURL(o.file), size: o.size, posX: o.posX, posY: o.posY, posZ: o.posZ,
+             rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, flipSplat: o.flipSplat, objW: o.objW, objH: o.objH,
+             animType: o.animType, animSpeed: o.animSpeed, splatType: o.splatType };
+  });
+  var h = document.querySelector('#hint');
+  if (h) h.textContent = '印刷物にカメラを向けてください';
+  window.__cfgResolve(true);
+}
+window.addEventListener('message', function (e) {
+  if (e.origin !== location.origin) return;
+  var d = e.data || {};
+  if (d.type === 'image-config') gotConfig(d);
+});
+var bc = null;
+try {
+  bc = new BroadcastChannel('poster-ar-image');
+  bc.onmessage = function (e) { var d = e.data || {}; if (d.type === 'image-config') gotConfig(d); };
+} catch (err) {}
+(function () {
+  var h = document.querySelector('#hint');
+  if (h) h.textContent = 'エディタと接続しています…';
+  var n = 0;
+  var iv = setInterval(function () {
+    n++;
+    if (window.__AR_MIND || n > 10) { clearInterval(iv); return; }
+    if (window.opener) { try { window.opener.postMessage({ type: 'image-viewer-ready' }, location.origin); } catch (e) {} }
+    if (bc) { try { bc.postMessage({ type: 'image-viewer-ready' }); } catch (e) {} }
+  }, 1500);
+  setTimeout(function () {
+    if (!window.__AR_MIND && h) h.textContent = 'エディタから開いてください。このページ単独では使えません。';
+  }, 20000);
+  if (window.opener) { try { window.opener.postMessage({ type: 'image-viewer-ready' }, location.origin); } catch (e) {} }
+  if (bc) { try { bc.postMessage({ type: 'image-viewer-ready' }); } catch (e) {} }
+})();
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { MindARThree } from 'mindar-image-three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+var BAKED_OBJS = [{"type":"video","bytes":0,"posX":0,"posY":0,"posZ":0,"size":1,"rotX":0,"rotY":0,"rotZ":0,"flipSplat":true,"objW":0,"objH":0,"animType":"none","animSpeed":1,"splatType":"SPZ"}];
+var BAKED_MIND = "";
+var BAKED_PRESET = { filterMinCF: 0.001, filterBeta: 0.01, missTolerance: 20, warmupTolerance: 5 };
+function main() {
+var OBJS = window.__AR_OBJS || BAKED_OBJS;
+var MIND_URL = window.__AR_MIND || BAKED_MIND;
+var P = window.__AR_PRESET || BAKED_PRESET;
+var guide = document.querySelector('#scan-guide');
+var playBtn = document.querySelector('#play-btn');
+var errBox = document.querySelector('#err');
+if (window.__AR_TARGET) { var gi = guide.querySelector("img"); if (gi) gi.src = window.__AR_TARGET; }
+OBJS.forEach(function (o, idx) {
+  if (o.type !== "video") return;
+  var ve = document.createElement("video");
+  ve.className = "objVideo"; ve.id = "vid" + idx; ve.src = o.url;
+  ve.loop = true; ve.muted = true; ve.playsInline = true; ve.preload = "auto";
+  ve.setAttribute("playsinline", ""); ve.setAttribute("webkit-playsinline", ""); ve.crossOrigin = "anonymous";
+  document.body.appendChild(ve);
+});
+var videos = Array.prototype.slice.call(document.querySelectorAll(".objVideo"));
+var camStuck = false;
+function tryPlayPoster() { videos.forEach(function (v) { var p = v.play(); if (p !== undefined) { p.then(function () { if (!camStuck) playBtn.style.display = "none"; }).catch(function () {}); } }); }
+var mindarThree = new MindARThree({
+  container: document.querySelector('#container'),
+  imageTargetSrc: MIND_URL,
+  filterMinCF: P.filterMinCF, filterBeta: P.filterBeta,
+  missTolerance: P.missTolerance, warmupTolerance: P.warmupTolerance,
+  uiLoading: 'no', uiScanning: 'no', uiError: 'no'
+});
+var renderer = mindarThree.renderer;
+var scene = mindarThree.scene;
+var camera = mindarThree.camera;
+scene.add(new THREE.AmbientLight(0xffffff, 1.4));
+var dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(1, 2, 3); scene.add(dl);
+var anchor = mindarThree.addAnchor(0);
+var animStates = [];
+var sparkPromise = null;
+function getSpark() { if (!sparkPromise) { sparkPromise = import("@sparkjsdev/spark").then(function (Spark) { var sr = new Spark.SparkRenderer({ renderer: renderer }); scene.add(sr); return Spark; }); } return sparkPromise; }
+OBJS.forEach(function (o, idx) {
+  var holder = new THREE.Group();
+  holder.position.set(o.posX, o.posY, o.posZ);
+  holder.rotation.set(THREE.MathUtils.degToRad(o.rotX), THREE.MathUtils.degToRad(o.rotY), THREE.MathUtils.degToRad(o.rotZ));
+  anchor.group.add(holder);
+  var animG = new THREE.Group();
+  holder.add(animG);
+  var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null };
+  animStates.push(st);
+  if (o.type === "splat") {
+    getSpark().then(async function (Spark) {
+      var splat = new Spark.SplatMesh({ url: o.url, fileType: Spark.SplatFileType[o.splatType] });
+      await splat.initialized;
+      var box = splat.getBoundingBox();
+      var sizeV = box.getSize(new THREE.Vector3());
+      var center = box.getCenter(new THREE.Vector3());
+      var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;
+      var inner = new THREE.Group();
+      inner.add(splat);
+      if (o.flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, box.max.z); }
+      else { splat.position.set(-center.x, -center.y, -box.min.z); }
+      inner.scale.setScalar(o.size / maxDim);
+      animG.add(inner);
+    });
+  } else if (o.type === "video" || o.type === "image") {
+    var tex;
+    if (o.type === "video") { tex = new THREE.VideoTexture(document.querySelector("#vid" + idx)); }
+    else { tex = new THREE.TextureLoader().load(o.url); }
+    tex.colorSpace = THREE.SRGBColorSpace;
+    var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: o.type === "image" }));
+    animG.add(mesh);
+  } else if (o.type === "model") {
+    new GLTFLoader().load(o.url, function (gltf) {
+      var obj = gltf.scene;
+      var box = new THREE.Box3().setFromObject(obj);
+      var sizeV = box.getSize(new THREE.Vector3());
+      var center = box.getCenter(new THREE.Vector3());
+      var maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;
+      obj.position.set(-center.x, -center.y, -box.min.z);
+      var inner = new THREE.Group();
+      inner.add(obj);
+      if (o.animType === "clip" && gltf.animations && gltf.animations.length) { st.mixer = new THREE.AnimationMixer(obj); gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); }); }
+      inner.scale.setScalar(o.size / maxDim);
+      animG.add(inner);
+    });
+  }
+});
+anchor.onTargetFound = function () { guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (videos.some(function (v) { return v.paused; })) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };
+anchor.onTargetLost = function () { guide.style.display = "flex"; videos.forEach(function (v) { v.pause(); }); };
+var camChecks = 0;
+function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }
+var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);
+playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });
+if (videos.length) { var soundBtn = document.createElement("button"); soundBtn.id = "sound-btn"; soundBtn.textContent = "音声：オフ"; document.body.appendChild(soundBtn); soundBtn.addEventListener("click", function () { var toMute = videos[0].muted ? false : true; videos.forEach(function (v) { v.muted = toMute; if (!v.muted && v.paused) { var p2 = v.play(); if (p2 !== undefined) p2.catch(function () {}); } }); soundBtn.textContent = toMute ? "音声：オフ" : "音声：オン"; }); }
+mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });
+}
+if (window.__ARCFG_PROMISE) { window.__ARCFG_PROMISE.then(function () { main(); }); } else { main(); }
+</script>
+</body>
+</html>
