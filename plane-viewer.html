@@ -22,6 +22,9 @@
   #recenter { position:fixed; right:14px; bottom:18px; z-index:2000; border:0; border-radius:999px;
               background:rgba(255,255,255,.92); color:#173a5e; font-size:14px; font-weight:700;
               padding:11px 16px; }
+  #soundBtn { position:fixed; left:50%; transform:translateX(-50%); bottom:18px; z-index:2000; border:0;
+              border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; font-size:14px;
+              font-weight:700; padding:11px 16px; display:none; }
   #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);
             font-size:11px; pointer-events:none; }
 </style>
@@ -31,6 +34,7 @@
 <div id="hud"><span id="status">読み込みの準備をしています…</span><div id="barWrap"><div id="bar"></div></div></div>
 <div id="credit">平面AR／8th Wall エンジン使用</div>
 <button id="recenter" type="button">中心を合わせ直す</button>
+<button id="soundBtn" type="button">音声：オフ</button>
 
 <script>
 window.__ARCFG = null;
@@ -279,6 +283,13 @@ function main() {
           v.setAttribute('webkit-playsinline', '');
           v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
           document.body.appendChild(v);
+          var sb = document.getElementById('soundBtn');
+          sb.style.display = 'block';
+          sb.addEventListener('click', function () {
+            v.muted = !v.muted;
+            if (!v.muted && v.paused) { var pp = v.play(); if (pp && pp.catch) pp.catch(function () {}); }
+            sb.textContent = v.muted ? '音声：オフ' : '音声：オン';
+          });
           var vp = v.play(); if (vp && vp.catch) vp.catch(function () {});
           v.addEventListener('loadedmetadata', function () {
             var iw = v.videoWidth || 16, ih = v.videoHeight || 9;
