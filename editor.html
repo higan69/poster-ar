@@ -132,6 +132,25 @@
     <img id="objImg" alt="表示画像" style="display:none">
     <div class="meta" id="objMeta"></div>
   </div>
+  <div id="behaviorBox" style="display:none; margin-top:14px">
+    <div class="ctlgroup">タップ時の動作（3Dモデルのみ）</div>
+    <div class="row">
+      <select id="behaviorSel">
+        <option value="none">なし</option>
+        <option value="tap">タップで開始／停止（アニメ＋音声）</option>
+      </select>
+    </div>
+    <div id="behaviorOpts" style="display:none">
+      <div class="row"><span style="font-size:13px">開始時に1回だけ再生するクリップ</span><select id="clipOnceSel"></select></div>
+      <div class="row"><span style="font-size:13px">開始中ずっと回すクリップ</span><select id="clipLoopSel"></select></div>
+      <p class="note" id="clipNote" style="margin:4px 0 8px"></p>
+      <label class="drop" id="audioDrop">
+        <input type="file" id="audioFile" accept="audio/*">
+        <span id="audioDropTxt">クリックして音声ファイルを選ぶ（任意）</span>
+      </label>
+      <p class="note" style="margin:6px 0 0">音声は「1回だけのクリップ」が終わったタイミングで始まります（無い場合はタップと同時）。もう一度タップすると、音声とループが止まり、1回だけのクリップは逆再生で戻ります。平面モードでは、置いた後にオブジェクトをタップすると開始します。</p>
+    </div>
+  </div>
 </section>
 
 <section>
@@ -217,6 +236,7 @@ const $ = (s) => document.querySelector(s);
 const S = {
   targetFile: null, targetURL: null, targetW: 0, targetH: 0,
   objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null,
+  behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null,
   mindBlob: null, mindFor: null, compiling: false,
   mode: 'image'
 };
@@ -275,7 +295,7 @@ function defaultUI() {
   return { posX: '0', posY: '0', posZ: '0', size: '1', rotX: '0', rotY: '0', rotZ: '0', animType: 'none', animSpeed: 'normal', flipSplat: true };
 }
 function newObj() {
-  return { objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null, ui: { image: defaultUI(), plane: defaultUI() } };
+  return { objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null, behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, ui: { image: defaultUI(), plane: defaultUI() } };
 }
 let objs = [newObj()];
 let cur = 0;
@@ -306,6 +326,8 @@ function stashObj() {
   const o = objs[cur];
   o.objType = S.objType; o.objFile = S.objFile; o.objURL = S.objURL;
   o.objW = S.objW; o.objH = S.objH; o.objBytes = S.objBytes;
+  o.behavior = S.behavior; o.clipOnce = S.clipOnce; o.clipLoop = S.clipLoop; o.clips = S.clips;
+  o.audioFile = S.audioFile; o.audioURL = S.audioURL;
   o.ui[S.mode] = snapUI();
 }
 function objCfg(o, mode) {
@@ -318,7 +340,9 @@ function objCfg(o, mode) {
     rotX: parseFloat(ui.rotX) || 0, rotY: parseFloat(ui.rotY) || 0, rotZ: parseFloat(ui.rotZ) || 0,
     flipSplat: !!ui.flipSplat, objW: o.objW, objH: o.objH,
     animType: ui.animType, animSpeed: ANIM_SPEED_NUM[ui.animSpeed] || 1,
-    splatType: ({ ply: 'PLY', spz: 'SPZ', splat: 'SPLAT', ksplat: 'KSPLAT' })[ext] || 'SPZ'
+    splatType: ({ ply: 'PLY', spz: 'SPZ', splat: 'SPLAT', ksplat: 'KSPLAT' })[ext] || 'SPZ',
+    behavior: o.behavior || 'none', clipOnce: o.clipOnce || '', clipLoop: o.clipLoop || '',
+    audio: null, hasAudio: !!o.audioFile
   };
 }
 function syncObjPanel() {
@@ -340,6 +364,7 @@ function syncObjPanel() {
     $('#objDropTxt').textContent = DROP_TXT[S.objType];
     $('#objThumbs').style.display = 'none';
   }
+  syncBehaviorUI();
 }
 function activateObj(i, skipStash) {
   if (!skipStash) stashObj();
@@ -347,6 +372,8 @@ function activateObj(i, skipStash) {
   const o = objs[cur];
   S.objType = o.objType; S.objFile = o.objFile; S.objURL = o.objURL;
   S.objW = o.objW; S.objH = o.objH; S.objBytes = o.objBytes;
+  S.behavior = o.behavior; S.clipOnce = o.clipOnce; S.clipLoop = o.clipLoop; S.clips = o.clips;
+  S.audioFile = o.audioFile; S.audioURL = o.audioURL;
   loadUI(o.ui[S.mode]);
   syncObjPanel();
   refreshObjBar();
@@ -502,6 +529,17 @@ async function onObjFile(f) {
       $('#objMeta').textContent = '3DGSスプラット： ' + (f.size / 1048576).toFixed(1) + ' MB（.' + f.name.split('.').pop().toLowerCase() + '）';
     } else {
       $('#objMeta').textContent = '3Dモデル（GLB）： ' + Math.round(f.size / 1024) + ' KB';
+      try {
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const gltf = await new GLTFLoader().loadAsync(S.objURL);
+        S.clips = (gltf.animations || []).map((c) => c.name || '(名前なし)');
+        if (S.clips.length) {
+          S.clipOnce = S.clips[0];
+          S.clipLoop = S.clips[1] || '';
+          $('#objMeta').textContent += '／アニメ ' + S.clips.length + ' 本';
+        } else { S.clipOnce = ''; S.clipLoop = ''; }
+      } catch (e) { S.clips = []; }
+      syncBehaviorUI();
     }
   } catch (e) {}
   updatePreview();
@@ -511,6 +549,44 @@ async function onObjFile(f) {
 
 wireDrop($('#targetDrop'), $('#targetFile'), onTargetFile);
 wireDrop($('#objDrop'), $('#objFile'), onObjFile);
+
+/* ---------- tap behavior (model only) ---------- */
+function syncBehaviorUI() {
+  const isModel = S.objType === 'model';
+  $('#behaviorBox').style.display = isModel ? 'block' : 'none';
+  if (!isModel) return;
+  $('#behaviorSel').value = S.behavior || 'none';
+  const on = S.behavior === 'tap';
+  $('#behaviorOpts').style.display = on ? 'block' : 'none';
+  if (!on) return;
+  const fill = (sel, val) => {
+    sel.innerHTML = '';
+    const none = document.createElement('option');
+    none.value = ''; none.textContent = '（なし）';
+    sel.appendChild(none);
+    S.clips.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
+    sel.value = val || '';
+  };
+  fill($('#clipOnceSel'), S.clipOnce);
+  fill($('#clipLoopSel'), S.clipLoop);
+  $('#clipNote').textContent = S.clips.length ? '' : 'このGLBにはアニメーションが入っていません。音声だけのタップ動作になります。';
+  if (S.audioFile) {
+    $('#audioDropTxt').innerHTML = '選択中：<span class="fname"></span>';
+    $('#audioDropTxt .fname').textContent = S.audioFile.name;
+  } else {
+    $('#audioDropTxt').textContent = 'クリックして音声ファイルを選ぶ（任意）';
+  }
+}
+$('#behaviorSel').addEventListener('change', () => { S.behavior = $('#behaviorSel').value; syncBehaviorUI(); });
+$('#clipOnceSel').addEventListener('change', () => { S.clipOnce = $('#clipOnceSel').value; });
+$('#clipLoopSel').addEventListener('change', () => { S.clipLoop = $('#clipLoopSel').value; });
+function onAudioFile(f) {
+  if (S.audioURL) URL.revokeObjectURL(S.audioURL);
+  S.audioFile = f;
+  S.audioURL = URL.createObjectURL(f);
+  syncBehaviorUI();
+}
+wireDrop($('#audioDrop'), $('#audioFile'), onAudioFile);
 
 /* ---------- object type tabs ---------- */
 const ACCEPT = { video: 'video/*', image: 'image/*', model: '.glb,model/gltf-binary', splat: '.ply,.spz,.splat,.ksplat' };
@@ -527,6 +603,7 @@ $('#objTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#objTabs button').forEach((b) => b.classList.toggle('on', b === btn));
   S.objType = btn.dataset.type;
   S.objFile = null; S.objURL = null; S.objW = 0; S.objH = 0; S.objBytes = null;
+  S.clips = []; S.clipOnce = ''; S.clipLoop = '';
   $('#splatOpts').style.display = (S.objType === 'splat') ? 'block' : 'none';
   $('#objFile').accept = ACCEPT[S.objType];
   $('#objFile').value = '';
@@ -837,9 +914,9 @@ export * from 'https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js'
 import { SRGBColorSpace } from 'https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js';
 export const sRGBEncoding = SRGBColorSpace;`;
 
-function buildViewer(mindURL, objURLs, targetURL) {
+function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
   const p = PRESETS[$('#stability').value];
-  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'image'); c.url = objURLs[i]; return c; });
+  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'image'); c.url = objURLs[i]; c.audio = (audioURLs && audioURLs[i]) || null; return c; });
   return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
 '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">\n' +
 '<title>ポスターAR</title>\n<style>\n' +
@@ -881,6 +958,7 @@ function buildViewer(mindURL, objURLs, targetURL) {
 "var playBtn = document.querySelector('#play-btn');\n" +
 "var errBox = document.querySelector('#err');\n" +
 'if (window.__AR_TARGET) { var gi = guide.querySelector("img"); if (gi) gi.src = window.__AR_TARGET; }\n' +
+'if (OBJS.some(function (o) { return o.behavior === "tap"; })) { document.querySelector("#hint").textContent = "印刷物にカメラを向けてください（表示されたらタップで開始）"; }\n' +
 'OBJS.forEach(function (o, idx) {\n' +
 '  if (o.type !== "video") return;\n' +
 '  var ve = document.createElement("video");\n' +
@@ -889,6 +967,7 @@ function buildViewer(mindURL, objURLs, targetURL) {
 '  ve.setAttribute("playsinline", ""); ve.setAttribute("webkit-playsinline", ""); ve.crossOrigin = "anonymous";\n' +
 '  document.body.appendChild(ve);\n' +
 '});\n' +
+'OBJS.forEach(function (o, idx) { if (o.audio) { var au = document.createElement("audio"); au.src = o.audio; au.loop = true; au.preload = "auto"; document.body.appendChild(au); o._au = au; } });\n' +
 'var videos = Array.prototype.slice.call(document.querySelectorAll(".objVideo"));\n' +
 'var camStuck = false;\n' +
 'function tryPlayPoster() { videos.forEach(function (v) { var p = v.play(); if (p !== undefined) { p.then(function () { if (!camStuck) playBtn.style.display = "none"; }).catch(function () {}); } }); }\n' +
@@ -912,7 +991,7 @@ function buildViewer(mindURL, objURLs, targetURL) {
 '  anchor.group.add(holder);\n' +
 '  var animG = new THREE.Group();\n' +
 '  holder.add(animG);\n' +
-'  var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null };\n' +
+'  var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === "tap", on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: o._au || null };\n' +
 '  animStates.push(st);\n' +
 '  if (o.type === "splat") {\n' +
 '    getSpark().then(async function (Spark) {\n' +
@@ -947,7 +1026,16 @@ function buildViewer(mindURL, objURLs, targetURL) {
 '      obj.position.set(-center.x, -center.y, -box.min.z);\n' +
 '      var inner = new THREE.Group();\n' +
 '      inner.add(obj);\n' +
-'      if (o.animType === "clip" && gltf.animations && gltf.animations.length) { st.mixer = new THREE.AnimationMixer(obj); gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); }); }\n' +
+'      st.hit = inner;\n' +
+'      if (gltf.animations && gltf.animations.length && (st.behavior || o.animType === "clip")) {\n' +
+'        st.mixer = new THREE.AnimationMixer(obj);\n' +
+'        if (st.behavior) {\n' +
+'          gltf.animations.forEach(function (c) {\n' +
+'            if (c.name === o.clipOnce) { st.onceAction = st.mixer.clipAction(c); st.onceAction.setLoop(THREE.LoopOnce, 1); st.onceAction.clampWhenFinished = true; st.onceAction.paused = true; st.onceDur = c.duration || 0; }\n' +
+'            if (c.name === o.clipLoop) { st.loopAction = st.mixer.clipAction(c); st.loopAction.setLoop(THREE.LoopRepeat, Infinity); st.loopAction.paused = true; }\n' +
+'          });\n' +
+'        } else { gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); }); }\n' +
+'      }\n' +
 '      inner.scale.setScalar(o.size / maxDim);\n' +
 '      animG.add(inner);\n' +
 '    });\n' +
@@ -960,7 +1048,26 @@ function buildViewer(mindURL, objURLs, targetURL) {
 'var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);\n' +
 'playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });\n' +
 'if (videos.length) { var soundBtn = document.createElement("button"); soundBtn.id = "sound-btn"; soundBtn.textContent = "音声：オフ"; document.body.appendChild(soundBtn); soundBtn.addEventListener("click", function () { var toMute = videos[0].muted ? false : true; videos.forEach(function (v) { v.muted = toMute; if (!v.muted && v.paused) { var p2 = v.play(); if (p2 !== undefined) p2.catch(function () {}); } }); soundBtn.textContent = toMute ? "音声：オフ" : "音声：オン"; }); }\n' +
-'mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
+'function toggleBehavior(st) {\n' +
+'  if (!st.on) {\n' +
+'    st.on = true;\n' +
+'    if (st.onceAction) { st.onceAction.stop(); st.onceAction.timeScale = 1; st.onceAction.paused = false; st.onceAction.play(); st.audioDelay = st.onceDur || 0; } else { st.audioDelay = 0; }\n' +
+'    if (st.loopAction) { st.loopAction.stop(); st.loopAction.paused = false; st.loopAction.play(); }\n' +
+'    if (st.audio && st.audioDelay <= 0) { st.audio.currentTime = 0; var ap = st.audio.play(); if (ap && ap.catch) ap.catch(function () {}); st.audioStarted = true; }\n' +
+'  } else {\n' +
+'    st.on = false;\n' +
+'    if (st.audio) { st.audio.pause(); st.audioStarted = false; }\n' +
+'    if (st.loopAction) { st.loopAction.stop(); }\n' +
+'    if (st.onceAction) { st.onceAction.timeScale = -1; st.onceAction.paused = false; }\n' +
+'  }\n' +
+'}\n' +
+'var rayc = new THREE.Raycaster();\n' +
+'renderer.domElement.addEventListener("pointerdown", function (e) {\n' +
+'  var nd = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);\n' +
+'  rayc.setFromCamera(nd, camera);\n' +
+'  for (var i = 0; i < animStates.length; i++) { var s2 = animStates[i]; if (s2.behavior && s2.hit && rayc.intersectObject(s2.hit, true).length) { toggleBehavior(s2); break; } }\n' +
+'});\n' +
+'mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } } if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
 '}\n' +
 'if (window.__ARCFG_PROMISE) { window.__ARCFG_PROMISE.then(function () { main(); }); } else { main(); }\n' +
 '<\/script>\n</body>\n</html>';
@@ -1130,6 +1237,30 @@ const PLANE_VIEWER_TEMPLATE =
 '      setStatus(\'床や机の面にカメラを向けて、ゆっくり動かしてください。\');\n' +
 '    }\n' +
 '\n' +
+'    function toggleBehavior(st) {\n' +
+'      if (!st.on) {\n' +
+'        st.on = true;\n' +
+'        if (st.onceAction) { st.onceAction.stop(); st.onceAction.timeScale = 1; st.onceAction.paused = false; st.onceAction.play(); st.audioDelay = st.onceDur || 0; } else { st.audioDelay = 0; }\n' +
+'        if (st.loopAction) { st.loopAction.stop(); st.loopAction.paused = false; st.loopAction.play(); }\n' +
+'        if (st.audio && st.audioDelay <= 0) { st.audio.currentTime = 0; var ap = st.audio.play(); if (ap && ap.catch) ap.catch(function () {}); st.audioStarted = true; }\n' +
+'      } else {\n' +
+'        st.on = false;\n' +
+'        if (st.audio) { st.audio.pause(); st.audioStarted = false; }\n' +
+'        if (st.loopAction) { st.loopAction.stop(); }\n' +
+'        if (st.onceAction) { st.onceAction.timeScale = -1; st.onceAction.paused = false; }\n' +
+'      }\n' +
+'    }\n' +
+'    function behaviorHit(cx, cy) {\n' +
+'      if (!camRef) return null;\n' +
+'      var ray = new THREE.Raycaster();\n' +
+'      ray.setFromCamera(new THREE.Vector2(cx * 2 - 1, -(cy * 2 - 1)), camRef);\n' +
+'      for (var i = 0; i < animStates.length; i++) {\n' +
+'        var st = animStates[i];\n' +
+'        if (st.behavior && st.hit && ray.intersectObject(st.hit, true).length) return st;\n' +
+'      }\n' +
+'      return null;\n' +
+'    }\n' +
+'\n' +
 '    return {\n' +
 '      name: \'plane-viewer-scene\',\n' +
 '      onStart: function () {\n' +
@@ -1193,8 +1324,9 @@ const PLANE_VIEWER_TEMPLATE =
 '            content.rotation.z = (o.rotZ || 0) * Math.PI / 180;\n' +
 '          }\n' +
 '          animG.add(content);\n' +
-'          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null };\n' +
+'          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === \'tap\', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };\n' +
 '          animStates.push(st);\n' +
+'          if (o.audio) { var au = document.createElement(\'audio\'); au.src = o.audio; au.loop = true; au.preload = \'auto\'; document.body.appendChild(au); st.audio = au; }\n' +
 '          pending++;\n' +
 '          if (o.type === \'model\') {\n' +
 '            new THREE.GLTFLoader().load(o.url, function (gltf) {\n' +
@@ -1207,9 +1339,15 @@ const PLANE_VIEWER_TEMPLATE =
 '              model.scale.setScalar(k);\n' +
 '              model.position.set(-center.x * k, -box.min.y * k, -center.z * k);\n' +
 '              content.add(model);\n' +
-'              if (o.animType === \'clip\' && gltf.animations && gltf.animations.length) {\n' +
+'              st.hit = model;\n' +
+'              if (gltf.animations && gltf.animations.length && (st.behavior || o.animType === \'clip\')) {\n' +
 '                st.mixer = new THREE.AnimationMixer(model);\n' +
-'                gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); });\n' +
+'                if (st.behavior) {\n' +
+'                  gltf.animations.forEach(function (c) {\n' +
+'                    if (c.name === o.clipOnce) { st.onceAction = st.mixer.clipAction(c); st.onceAction.setLoop(THREE.LoopOnce, 1); st.onceAction.clampWhenFinished = true; st.onceAction.paused = true; st.onceDur = c.duration || 0; }\n' +
+'                    if (c.name === o.clipLoop) { st.loopAction = st.mixer.clipAction(c); st.loopAction.setLoop(THREE.LoopRepeat, Infinity); st.loopAction.paused = true; }\n' +
+'                  });\n' +
+'                } else { gltf.animations.forEach(function (c) { st.mixer.clipAction(c).play(); }); }\n' +
 '              }\n' +
 '              contentDone();\n' +
 '            }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); contentDone(); });\n' +
@@ -1259,6 +1397,7 @@ const PLANE_VIEWER_TEMPLATE =
 '          var cx = 0.5, cy = 0.5;\n' +
 '          var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;\n' +
 '          if (t && typeof t.clientX === \'number\') { cx = t.clientX / window.innerWidth; cy = t.clientY / window.innerHeight; }\n' +
+'          if (placed) { var bh = behaviorHit(cx, cy); if (bh) { toggleBehavior(bh); return; } }\n' +
 '          if (!placeAt(cx, cy) && !placed) setStatus(\'その場所では面が取れませんでした。真ん中の輪が面に合う場所でタップしてください。\');\n' +
 '        };\n' +
 '        canvas.addEventListener(\'touchstart\', onTap, { passive: true });\n' +
@@ -1273,6 +1412,7 @@ const PLANE_VIEWER_TEMPLATE =
 '        var t = startT ? now - startT : 0;\n' +
 '        animStates.forEach(function (st) {\n' +
 '          if (st.mixer) st.mixer.update(dt);\n' +
+'          if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } }\n' +
 '          if (st.type === \'spin\') st.g.rotation.y = t * 0.9 * st.speed;\n' +
 '          else if (st.type === \'float\') st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.05;\n' +
 '          else if (st.type === \'pulse\') { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); }\n' +
@@ -1352,8 +1492,8 @@ const PLANE_VIEWER_TEMPLATE =
 '</body>\n' +
 '</html>\n';
 
-function buildPlaneViewer(objURLs) {
-  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'plane'); c.url = objURLs[i]; return c; });
+function buildPlaneViewer(objURLs, audioURLs) {
+  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'plane'); c.url = objURLs[i]; c.audio = (audioURLs && audioURLs[i]) || null; return c; });
   return PLANE_VIEWER_TEMPLATE.split('%%OBJS%%').join(JSON.stringify(cfgs));
 }
 
@@ -1387,7 +1527,7 @@ function sendPlaneConfig(target) {
     type: 'plane-config',
     objs: objs.map((o) => {
       const c = objCfg(o, 'plane');
-      return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed };
+      return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null) };
     })
   };
   if (target && target.postMessage) { try { target.postMessage(cfg, location.origin); } catch (err) {} }
@@ -1433,7 +1573,7 @@ $('#testBtn').addEventListener('click', async () => {
       preset: PRESETS[$('#stability').value],
       objs: objs.map((o) => {
         const c = objCfg(o, 'image');
-        return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType };
+        return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null) };
       })
     };
     sendImageConfig(imageTestWin);
@@ -1461,9 +1601,10 @@ $('#exportBtn').addEventListener('click', async () => {
     try {
       stashObj();
       const names = objs.map((o, i) => 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)));
+      const audioNames = objs.map((o, i) => (o.behavior === 'tap' && o.audioFile) ? 'audio' + i + '.' + extOf(o.audioFile) : null);
       const zip = new JSZip();
-      zip.file('index.html', buildPlaneViewer(names.map((n) => './' + n)));
-      objs.forEach((o, i) => zip.file(names[i], o.objFile));
+      zip.file('index.html', buildPlaneViewer(names.map((n) => './' + n), audioNames.map((n) => n ? './' + n : null)));
+      objs.forEach((o, i) => { zip.file(names[i], o.objFile); if (audioNames[i]) zip.file(audioNames[i], o.audioFile); });
       zip.file('README.txt',
         '平面AR 書き出しファイル\n\n' +
         'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
@@ -1489,12 +1630,13 @@ $('#exportBtn').addEventListener('click', async () => {
     stashObj();
     const targetName = 'target.' + extOf(S.targetFile);
     const names = objs.map((o, i) => 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)));
+    const audioNames = objs.map((o, i) => (o.behavior === 'tap' && o.audioFile) ? 'audio' + i + '.' + extOf(o.audioFile) : null);
     const zip = new JSZip();
-    zip.file('index.html', buildViewer('./targets.mind', names.map((n) => './' + n), './' + targetName));
+    zip.file('index.html', buildViewer('./targets.mind', names.map((n) => './' + n), './' + targetName, audioNames.map((n) => n ? './' + n : null)));
     zip.file('three-shim.js', THREE_SHIM_SRC);
     zip.file('targets.mind', mind);
     zip.file(targetName, S.targetFile);
-    objs.forEach((o, i) => zip.file(names[i], o.objFile));
+    objs.forEach((o, i) => { zip.file(names[i], o.objFile); if (audioNames[i]) zip.file(audioNames[i], o.audioFile); });
     zip.file('README.txt',
       'ポスターAR 書き出しファイル\n\n' +
       'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
