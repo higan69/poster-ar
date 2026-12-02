@@ -145,6 +145,23 @@
   <div class="ctl"><span>左右の振り</span><input type="range" id="rotY" min="-180" max="180" step="1" value="0"><span class="val" id="rotYVal">0°</span></div>
   <div class="ctl imgOnly"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><span class="val" id="rotZVal">0°</span></div>
 
+  <div class="ctlgroup">アニメーション</div>
+  <div class="row">
+    <select id="animType">
+      <option value="none" selected>なし</option>
+      <option value="spin">回転（その場で回る）</option>
+      <option value="float">浮遊（上下にふわり）</option>
+      <option value="pulse">脈動（拡大・縮小）</option>
+      <option value="clip">モデル内蔵アニメ（GLBのみ）</option>
+    </select>
+    <select id="animSpeed">
+      <option value="slow">ゆっくり</option>
+      <option value="normal" selected>ふつう</option>
+      <option value="fast">速い</option>
+    </select>
+  </div>
+  <p class="note">「モデル内蔵アニメ」はGLBファイル自体にアニメーションが入っている場合に再生します。プレビューで動きを確認できるのは3Dモデルだけです。</p>
+
   <div id="stabilityGroup">
   <div class="ctlgroup">追従の安定さ</div>
   <div class="row">
@@ -204,6 +221,8 @@ const PRESETS = {
   fast:   { filterMinCF: 0.01,   filterBeta: 0.1,   missTolerance: 10, warmupTolerance: 3 }
 };
 
+const ANIM_SPEED_NUM = { slow: 0.5, normal: 1, fast: 2 };
+
 function settings() {
   return {
     posX: parseFloat($('#posX').value), posY: parseFloat($('#posY').value), posZ: parseFloat($('#posZ').value),
@@ -212,6 +231,7 @@ function settings() {
     preset: PRESETS[$('#stability').value],
     flipSplat: !!document.querySelector('#flipSplat')?.checked,
     objW: S.objW, objH: S.objH,
+    animType: $('#animType').value, animSpeed: $('#animSpeed').value,
     mode: S.mode
   };
 }
@@ -393,6 +413,8 @@ SLIDERS.forEach((id) => {
   });
 });
 $('#stability').addEventListener('change', updatePreview);
+$('#animType').addEventListener('change', updatePreview);
+$('#animSpeed').addEventListener('change', updatePreview);
 $('#flipSplat').addEventListener('change', () => { const o = $('#pvObj'); if (o) o.dataset.key = ''; updatePreview(); });
 
 function updatePreview() {
@@ -408,7 +430,7 @@ function updatePreview() {
   if (obj.dataset.key !== pvKey) {
     obj.dataset.key = pvKey;
     obj.innerHTML = '';
-    if (pvModel) { pvModel.renderer.dispose(); pvModel = null; }
+    if (pvModel) { if (pvModel.raf) cancelAnimationFrame(pvModel.raf); pvModel.renderer.dispose(); pvModel = null; }
     if (pvSplat) { pvSplat.renderer.dispose(); pvSplat = null; }
     if (S.objFile && S.objType === 'video') {
       const v = document.createElement('video');
@@ -499,14 +521,43 @@ async function renderModelPreview(placeholder) {
     cam.lookAt(c2);
     if (!document.body.contains(placeholder)) { renderer.dispose(); return; }
     placeholder.replaceWith(renderer.domElement);
-    if (pvModel) pvModel.renderer.dispose();
-    pvModel = { renderer: renderer, scene: scene, camera: cam, holder: holder };
+    if (pvModel) { if (pvModel.raf) cancelAnimationFrame(pvModel.raf); pvModel.renderer.dispose(); }
+    let mixer = null;
+    if (gltf.animations && gltf.animations.length) {
+      mixer = new THREE.AnimationMixer(model);
+      gltf.animations.forEach((c) => mixer.clipAction(c).play());
+    }
+    pvModel = { renderer: renderer, scene: scene, camera: cam, holder: holder, inner: inner, baseScale: 1 / maxDim, mixer: mixer, raf: 0, lastT: 0, t0: 0 };
     applyModelAngles();
+    startModelAnimLoop();
   } catch (e) {
     if (document.body.contains(placeholder)) placeholder.textContent = '3Dモデル（プレビュー表示できませんでした）';
   }
 }
 
+
+function startModelAnimLoop() {
+  if (!pvModel) return;
+  const tick = () => {
+    if (!pvModel) return;
+    pvModel.raf = requestAnimationFrame(tick);
+    const st = settings();
+    const now = performance.now() / 1000;
+    if (!pvModel.t0) { pvModel.t0 = now; pvModel.lastT = now; }
+    const dt = Math.min(0.1, now - pvModel.lastT); pvModel.lastT = now;
+    const t = now - pvModel.t0;
+    if (pvModel.mixer && st.animType === 'clip') pvModel.mixer.update(dt);
+    const sp = ANIM_SPEED_NUM[st.animSpeed] || 1;
+    const inner = pvModel.inner;
+    if (inner) {
+      inner.rotation.y = st.animType === 'spin' ? t * 0.9 * sp : 0;
+      inner.position.y = st.animType === 'float' ? Math.sin(t * 1.8 * sp) * 0.05 : 0;
+      inner.scale.setScalar(pvModel.baseScale * (st.animType === 'pulse' ? 1 + 0.08 * Math.sin(t * 2.2 * sp) : 1));
+    }
+    pvModel.renderer.render(pvModel.scene, pvModel.camera);
+  };
+  tick();
+}
 
 /* ---------- 3DGS preview: Spark 2.4 + SplatMesh, centred/scaled like the GLB preview ---------- */
 let pvSplat = null; // { renderer, scene, camera, holder }
@@ -643,7 +694,8 @@ function buildViewer(mindURL, objURL, targetURL) {
   const st = settings();
   const cfg = JSON.stringify({
     posX: st.posX, posY: st.posY, posZ: st.posZ, size: st.size,
-    rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, flipSplat: st.flipSplat, objW: st.objW, objH: st.objH
+    rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, flipSplat: st.flipSplat, objW: st.objW, objH: st.objH,
+    animType: st.animType, animSpeed: ANIM_SPEED_NUM[st.animSpeed] || 1
   });
   const p = st.preset;
   const splatExt = (S.objFile && S.objType === 'splat') ? (S.objFile.name.split('.').pop() || '').toLowerCase() : '';
@@ -699,6 +751,9 @@ function buildViewer(mindURL, objURL, targetURL) {
 'holder.position.set(SETTINGS.posX, SETTINGS.posY, SETTINGS.posZ);\n' +
 'holder.rotation.set(THREE.MathUtils.degToRad(SETTINGS.rotX), THREE.MathUtils.degToRad(SETTINGS.rotY), THREE.MathUtils.degToRad(SETTINGS.rotZ));\n' +
 'anchor.group.add(holder);\n' +
+'var animG = new THREE.Group();\n' +
+'holder.add(animG);\n' +
+'var mixer = null;\n' +
 'if (OBJ_TYPE === "splat") {\n' +
 "  import('@sparkjsdev/spark').then(async function (Spark) {\n" +
 '    var spark = new Spark.SparkRenderer({ renderer: renderer });\n' +
@@ -714,7 +769,7 @@ function buildViewer(mindURL, objURL, targetURL) {
 '    if (SETTINGS.flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, box.max.z); }\n' +
 '    else { splat.position.set(-center.x, -center.y, -box.min.z); }\n' +
 '    inner.scale.setScalar(SETTINGS.size / maxDim);\n' +
-'    holder.add(inner);\n' +
+'    animG.add(inner);\n' +
 '  });\n' +
 '}\n' +
 'if (OBJ_TYPE === "video" || OBJ_TYPE === "image") {\n' +
@@ -724,7 +779,7 @@ function buildViewer(mindURL, objURL, targetURL) {
 '  tex.colorSpace = THREE.SRGBColorSpace;\n' +
 '  var aspect = (SETTINGS.objW > 0 && SETTINGS.objH > 0) ? SETTINGS.objH / SETTINGS.objW : 1;\n' +
 '  var mesh = new THREE.Mesh(new THREE.PlaneGeometry(SETTINGS.size, SETTINGS.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: OBJ_TYPE === "image" }));\n' +
-'  holder.add(mesh);\n' +
+'  animG.add(mesh);\n' +
 '} else if (OBJ_TYPE === "model") {\n' +
 "  new GLTFLoader().load('" + objURL + "', function (gltf) {\n" +
 '    var obj = gltf.scene;\n' +
@@ -735,8 +790,9 @@ function buildViewer(mindURL, objURL, targetURL) {
 '    obj.position.set(-center.x, -center.y, -box.min.z);\n' +
 '    var inner = new THREE.Group();\n' +
 '    inner.add(obj);\n' +
+'    if (SETTINGS.animType === "clip" && gltf.animations && gltf.animations.length) { mixer = new THREE.AnimationMixer(obj); gltf.animations.forEach(function (c) { mixer.clipAction(c).play(); }); }\n' +
 '    inner.scale.setScalar(SETTINGS.size / maxDim);\n' +
-'    holder.add(inner);\n' +
+'    animG.add(inner);\n' +
 '  });\n' +
 '}\n' +
 'anchor.onTargetFound = function () { guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (video && video.paused) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };\n' +
@@ -745,7 +801,7 @@ function buildViewer(mindURL, objURL, targetURL) {
 'function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }\n' +
 'var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);\n' +
 'playBtn.addEventListener("click", function () { camStuck = false; playBtn.style.display = "none"; nudgeCamera(); tryPlayPoster(); camTimer = setInterval(function () { if (nudgeCamera()) { clearInterval(camTimer); } }, 800); });\n' +
-'mindarThree.start().then(function () { nudgeCamera(); renderer.setAnimationLoop(function () { renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
+'mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; if (mixer) mixer.update(dt); if (SETTINGS.animType === "spin") { animG.rotation.y = t * 0.9 * SETTINGS.animSpeed; } else if (SETTINGS.animType === "float") { animG.position.y = Math.sin(t * 1.8 * SETTINGS.animSpeed) * 0.03; } else if (SETTINGS.animType === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * SETTINGS.animSpeed); animG.scale.setScalar(ps); } renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });\n' +
 '<\/script>\n</body>\n</html>';
 }
 
@@ -791,6 +847,8 @@ const PLANE_VIEWER_TEMPLATE =
 '  var WIDTH = %%WIDTH%%;\n' +
 '  var HEIGHT = %%HEIGHT%%;\n' +
 '  var ROTY = %%ROTY%%;\n' +
+'  var ANIM_TYPE = \'%%ANIM_TYPE%%\';\n' +
+'  var ANIM_SPEED = %%ANIM_SPEED%%;\n' +
 '\n' +
 '  var statusEl = document.getElementById(\'status\');\n' +
 '  var barEl = document.getElementById(\'bar\');\n' +
@@ -879,7 +937,8 @@ const PLANE_VIEWER_TEMPLATE =
 '  var HIT_TYPES = [\'FEATURE_POINT\', \'ESTIMATED_SURFACE\', \'DETECTED_SURFACE\'];\n' +
 '\n' +
 '  var sceneModule = function () {\n' +
-'    var placeGroup = null, yawGroup = null, reticle = null, camRef = null;\n' +
+'    var placeGroup = null, yawGroup = null, animG = null, reticle = null, camRef = null;\n' +
+'    var mixer = null, startT = 0, lastNow = 0;\n' +
 '    var contentReady = false, placed = false, lastHitOk = false;\n' +
 '\n' +
 '    function faceCamera() {\n' +
@@ -912,6 +971,7 @@ const PLANE_VIEWER_TEMPLATE =
 '      name: \'plane-viewer-scene\',\n' +
 '      onStart: function () {\n' +
 '        barWrap.style.display = \'none\';\n' +
+'        startT = performance.now() / 1000;\n' +
 '        var s = XR8.Threejs.xrScene();\n' +
 '        var scene = s.scene, camera = s.camera;\n' +
 '        camRef = camera;\n' +
@@ -941,9 +1001,12 @@ const PLANE_VIEWER_TEMPLATE =
 '        placeGroup.visible = false;\n' +
 '        yawGroup = new THREE.Group();\n' +
 '        placeGroup.add(yawGroup);\n' +
+'        var animG2 = new THREE.Group();\n' +
+'        yawGroup.add(animG2);\n' +
+'        animG = animG2;\n' +
 '        var content = new THREE.Group();\n' +
 '        content.position.y = HEIGHT;\n' +
-'        yawGroup.add(content);\n' +
+'        animG.add(content);\n' +
 '        scene.add(placeGroup);\n' +
 '\n' +
 '        setStatus(\'オブジェクトを読み込んでいます…\');\n' +
@@ -958,6 +1021,10 @@ const PLANE_VIEWER_TEMPLATE =
 '            model.scale.setScalar(k);\n' +
 '            model.position.set(-center.x * k, -box.min.y * k, -center.z * k);\n' +
 '            content.add(model);\n' +
+'            if (ANIM_TYPE === \'clip\' && gltf.animations && gltf.animations.length) {\n' +
+'              mixer = new THREE.AnimationMixer(model);\n' +
+'              gltf.animations.forEach(function (c) { mixer.clipAction(c).play(); });\n' +
+'            }\n' +
 '            contentDone();\n' +
 '          }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); });\n' +
 '        } else if (OBJ_TYPE === \'image\') {\n' +
@@ -1010,6 +1077,16 @@ const PLANE_VIEWER_TEMPLATE =
 '        XR8.XrController.recenter();\n' +
 '      },\n' +
 '      onUpdate: function () {\n' +
+'        var now = performance.now() / 1000;\n' +
+'        var dt = lastNow ? Math.min(0.1, now - lastNow) : 0;\n' +
+'        lastNow = now;\n' +
+'        var t = startT ? now - startT : 0;\n' +
+'        if (mixer) mixer.update(dt);\n' +
+'        if (animG) {\n' +
+'          if (ANIM_TYPE === \'spin\') animG.rotation.y = t * 0.9 * ANIM_SPEED;\n' +
+'          else if (ANIM_TYPE === \'float\') animG.position.y = Math.sin(t * 1.8 * ANIM_SPEED) * 0.05;\n' +
+'          else if (ANIM_TYPE === \'pulse\') { var ps = 1 + 0.08 * Math.sin(t * 2.2 * ANIM_SPEED); animG.scale.setScalar(ps); }\n' +
+'        }\n' +
 '        if (!reticle) return;\n' +
 '        var hits = XR8.XrController.hitTest(0.5, 0.5, HIT_TYPES);\n' +
 '        if (hits && hits.length) {\n' +
@@ -1088,7 +1165,9 @@ function buildPlaneViewer(objURL) {
     .split('%%WIDTH%%').join(String(st.size))
     .split('%%HEIGHT%%').join(String(st.posY))
     .split('%%ROTY%%').join(String(st.rotY))
-    .split('%%OBJ_BYTES%%').join(String(S.objFile ? S.objFile.size : 0));
+    .split('%%OBJ_BYTES%%').join(String(S.objFile ? S.objFile.size : 0))
+    .split('%%ANIM_TYPE%%').join(st.animType)
+    .split('%%ANIM_SPEED%%').join(String(ANIM_SPEED_NUM[st.animSpeed] || 1));
 }
 
 /* ---------- AR test (in-page) ---------- */
