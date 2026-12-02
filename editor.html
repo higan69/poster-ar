@@ -841,14 +841,16 @@ const PLANE_VIEWER_TEMPLATE =
 '<button id="recenter" type="button">中心を合わせ直す</button>\n' +
 '\n' +
 '<script>\n' +
-'(function () {\n' +
-'  var OBJ_URL = \'%%OBJ_URL%%\';\n' +
-'  var OBJ_TYPE = \'%%OBJ_TYPE%%\';\n' +
-'  var WIDTH = %%WIDTH%%;\n' +
-'  var HEIGHT = %%HEIGHT%%;\n' +
-'  var ROTY = %%ROTY%%;\n' +
-'  var ANIM_TYPE = \'%%ANIM_TYPE%%\';\n' +
-'  var ANIM_SPEED = %%ANIM_SPEED%%;\n' +
+'function main() {\n' +
+'  var HCFG = window.__ARCFG || {};\n' +
+'  var OBJ_URL = HCFG.objURL || \'%%OBJ_URL%%\';\n' +
+'  var OBJ_TYPE = HCFG.objType || \'%%OBJ_TYPE%%\';\n' +
+'  var WIDTH = HCFG.width !== undefined ? HCFG.width : %%WIDTH%%;\n' +
+'  var HEIGHT = HCFG.height !== undefined ? HCFG.height : %%HEIGHT%%;\n' +
+'  var ROTY = HCFG.rotY !== undefined ? HCFG.rotY : %%ROTY%%;\n' +
+'  var ANIM_TYPE = HCFG.animType || \'%%ANIM_TYPE%%\';\n' +
+'  var ANIM_SPEED = HCFG.animSpeed !== undefined ? HCFG.animSpeed : %%ANIM_SPEED%%;\n' +
+'  var OBJ_BYTES = HCFG.objBytes !== undefined ? HCFG.objBytes : %%OBJ_BYTES%%;\n' +
 '\n' +
 '  var statusEl = document.getElementById(\'status\');\n' +
 '  var barEl = document.getElementById(\'bar\');\n' +
@@ -880,7 +882,7 @@ const PLANE_VIEWER_TEMPLATE =
 '    [CDN + \'three@0.128.0/examples/js/loaders/GLTFLoader.js\', 96550, \'モデル読み込み\'],\n' +
 '    [CDN + \'@8thwall/xrextras@1.0.0/dist/xrextras.js\', 131921, \'補助機能\'],\n' +
 '    [CDN + \'@8thwall/landing-page@1.0.0/dist/landing-page.js\', 120316, \'補助機能\'],\n' +
-'    [OBJ_URL, %%OBJ_BYTES%%, \'オブジェクト\']\n' +
+'    [OBJ_URL, OBJ_BYTES, \'オブジェクト\']\n' +
 '  ];\n' +
 '  var TOTAL = 0, received = ASSETS.map(function () { return 0; });\n' +
 '  ASSETS.forEach(function (a) { TOTAL += a[1]; });\n' +
@@ -1152,7 +1154,12 @@ const PLANE_VIEWER_TEMPLATE =
 '    if (barWrap.style.display === \'none\') { started = true; mo.disconnect(); }\n' +
 '  });\n' +
 '  mo.observe(barWrap, { attributes: true, attributeFilter: [\'style\'] });\n' +
-'})();\n' +
+'}\n' +
+'if (window.__ARCFG_PROMISE) {\n' +
+'  window.__ARCFG_PROMISE.then(function (c) { window.__ARCFG = c; main(); });\n' +
+'} else {\n' +
+'  main();\n' +
+'}\n' +
 '<\/script>\n' +
 '</body>\n' +
 '</html>\n';
@@ -1172,14 +1179,30 @@ function buildPlaneViewer(objURL) {
 
 /* ---------- AR test (in-page) ---------- */
 let testMindURL = null;
-let testPageURL = null;
+let planeTestWin = null;
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  if (!e.data || e.data.type !== 'plane-viewer-ready' || !S.objFile) return;
+  const st = settings();
+  const target = planeTestWin || e.source;
+  if (target && target.postMessage) {
+    target.postMessage({
+      type: 'plane-config',
+      objFile: S.objFile, objType: S.objType,
+      width: st.size, height: st.posY, rotY: st.rotY,
+      animType: st.animType, animSpeed: ANIM_SPEED_NUM[st.animSpeed] || 1
+    }, location.origin);
+  }
+});
 $('#testBtn').addEventListener('click', async () => {
   if (S.mode === 'plane') {
-    const html = buildPlaneViewer(S.objURL);
-    if (testPageURL) URL.revokeObjectURL(testPageURL);
-    testPageURL = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-    window.open(testPageURL, '_blank');
-    setStatus('テストを別タブで開きました。平面モードはセンサー許可の都合で埋め込み表示では動かないためです。終わったらタブを閉じてください。', 'ok');
+    const viewerURL = new URL('plane-viewer.html', location.href).href;
+    planeTestWin = window.open(viewerURL, '_blank');
+    if (!planeTestWin) {
+      setStatus('ポップアップがブロックされました。書き出して開いてください。', 'ng');
+      return;
+    }
+    setStatus('テストを別タブで開きました。平面モードはカメラ・センサー許可の都合で、正式なURLのページから開く形にしています。終わったらタブを閉じてください。', 'ok');
     return;
   }
   try {
