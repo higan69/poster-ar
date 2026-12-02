@@ -795,7 +795,20 @@ async function ensureMind() {
   setStatus('');
   try {
     await loadCompiler();
-    const img = await loadImg(S.targetURL);
+    let img = await loadImg(S.targetURL);
+    const MAXD = 1600;
+    if (Math.max(img.naturalWidth, img.naturalHeight) > MAXD) {
+      const k = MAXD / Math.max(img.naturalWidth, img.naturalHeight);
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * k);
+      cv.height = Math.round(img.naturalHeight * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+      if (blob) {
+        img = await loadImg(URL.createObjectURL(blob));
+        $('#progTxt').textContent = '大きな画像なので ' + cv.width + '×' + cv.height + ' に縮小して的を作成しています…';
+      }
+    }
     const compiler = new window.MINDAR.IMAGE.Compiler();
     await compiler.compileImageTargets([img], (p) => {
       $('#progBar').style.width = Math.min(100, Math.round(p)) + '%';
