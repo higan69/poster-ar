@@ -288,8 +288,8 @@ function setStatus(msg, cls) {
 }
 
 function objHas(o, isCur) {
-  if (isCur) return !!S.objFile || (S.objType === 'youtube' && !!S.ytId);
-  return !!o.objFile || (o.objType === 'youtube' && !!o.ytId);
+  if (isCur) return !!S.objFile || (S.objType === 'youtube' && !!S.ytId) || (S.objType === 'psd' && !!(objs[cur] && objs[cur].layers && objs[cur].layers.length));
+  return !!o.objFile || (o.objType === 'youtube' && !!o.ytId) || (o.objType === 'psd' && !!(o.layers && o.layers.length));
 }
 function refreshButtons() {
   const missing = [];
@@ -319,7 +319,7 @@ function defaultUI() {
   return { posX: '0', posY: '0', posZ: '0', size: '1', rotX: '0', rotY: '0', rotZ: '0', animType: 'none', animSpeed: 'normal', flipSplat: true };
 }
 function newObj() {
-  return { objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null, ytId: '', behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, psd: null, ui: { image: defaultUI(), plane: defaultUI() } };
+  return { objType: 'video', objFile: null, objURL: null, objW: 0, objH: 0, objBytes: null, ytId: '', behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, psd: null, layers: null, psdName: '', ui: { image: defaultUI(), plane: defaultUI() } };
 }
 let objs = [newObj()];
 let cur = 0;
@@ -353,21 +353,21 @@ function stashObj() {
   o.behavior = S.behavior; o.clipOnce = S.clipOnce; o.clipLoop = S.clipLoop; o.clips = S.clips;
   o.audioFile = S.audioFile; o.audioURL = S.audioURL;
   o.ui[S.mode] = snapUI();
-  syncPsdGroup(o);
 }
-let psdBusy = false;
-const PSD_SHARED = ['posX', 'posY', 'size', 'rotX', 'rotY', 'rotZ', 'animType', 'animSpeed'];
-function syncPsdGroup(src) {
-  if (psdBusy || !src || !src.psd) return;
-  psdBusy = true;
-  try {
-    objs.forEach((o) => {
-      if (o !== src && o.psd && o.psd.group === src.psd.group) {
-        ['image', 'plane'].forEach((mode) => { PSD_SHARED.forEach((k) => { o.ui[mode][k] = src.ui[mode][k]; }); });
-      }
-    });
-    applyPsdSpacing(src.psd.group);
-  } finally { psdBusy = false; }
+function flatObjs() {
+  const out = [];
+  objs.forEach((o) => {
+    if (o.objType === 'psd' && o.layers && o.layers.length) {
+      const sp = S.psdSpacing[o.psd.group] != null ? S.psdSpacing[o.psd.group] : 0.02;
+      o.layers.forEach((L, k) => {
+        const ui = { image: Object.assign({}, o.ui.image), plane: Object.assign({}, o.ui.plane) };
+        ui.image.posZ = String(Math.round(((parseFloat(o.ui.image.posZ) || 0) + k * sp) * 1000) / 1000);
+        ui.plane.posZ = String(Math.round(((parseFloat(o.ui.plane.posZ) || 0) + k * sp) * 1000) / 1000);
+        out.push({ objType: 'image', objFile: L.file, objURL: L.url, objW: o.objW, objH: o.objH, objBytes: null, ytId: '', behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, psd: null, layers: null, psdName: '', ui });
+      });
+    } else out.push(o);
+  });
+  return out;
 }
 function objCfg(o, mode) {
   const ui = o.ui[mode];
@@ -439,7 +439,8 @@ function refreshObjBar() {
     b.type = 'button';
     if (i === cur) b.className = 'on';
     const ytl = (i === cur) ? (S.objType === 'youtube' ? S.ytId : '') : (o.objType === 'youtube' ? (o.ytId || '') : '');
-    b.textContent = (i + 1) + '：' + (f ? (f.name.length > 16 ? f.name.slice(0, 16) + '…' : f.name) : (ytl ? 'YouTube（' + ytl + '）' : TYPE_LABEL[t] + '（未選択）'));
+    const psdLbl = (o.objType === 'psd' && o.layers) ? ((o.psdName && o.psdName.length > 14 ? o.psdName.slice(0, 14) + '…' : (o.psdName || 'PSD')) + '（' + o.layers.length + 'レイヤー）') : '';
+    b.textContent = (i + 1) + '：' + (psdLbl || (f ? (f.name.length > 16 ? f.name.slice(0, 16) + '…' : f.name) : (ytl ? 'YouTube（' + ytl + '）' : TYPE_LABEL[t] + '（未選択）')));
     b.addEventListener('click', () => { if (cur !== i) activateObj(i); });
     wrap.appendChild(b);
   });
@@ -659,39 +660,12 @@ function syncPsdUI() {
     setValText('psdSpacing', $('#psdSpacing').value);
   }
 }
-function applyPsdSpacing(group) {
-  const members = objs.filter((o) => o.psd && o.psd.group === group)
-    .slice().sort((a, b) => a.psd.index - b.psd.index);
-  if (!members.length) return;
-  const sp = S.psdSpacing[group] != null ? S.psdSpacing[group] : 0.02;
-  const rev = !!S.psdRev[group];
-  const n = members.length;
-  stashObj();
-  const anchor = (objs[cur] && objs[cur].psd && objs[cur].psd.group === group) ? objs[cur] : null;
-  ['image', 'plane'].forEach((mode) => {
-    let base;
-    if (anchor) {
-      const ak = members.indexOf(anchor);
-      const aEff = rev ? (n - 1 - ak) : ak;
-      base = (parseFloat(anchor.ui[mode].posZ) || 0) - aEff * sp;
-    } else {
-      base = Math.min.apply(null, members.map((o) => parseFloat(o.ui[mode].posZ) || 0));
-    }
-    members.forEach((o, k) => {
-      const eff = rev ? (n - 1 - k) : k;
-      o.ui[mode].posZ = String(Math.round((base + eff * sp) * 1000) / 1000);
-    });
-  });
-  loadUI(objs[cur].ui[S.mode]);
-  syncRotRows();
-  updatePreview();
-}
 $('#psdSpacing').addEventListener('input', () => {
   const o = objs[cur];
   if (!o || !o.psd) return;
   S.psdSpacing[o.psd.group] = parseFloat($('#psdSpacing').value);
   setValText('psdSpacing', $('#psdSpacing').value);
-  applyPsdSpacing(o.psd.group);
+  updatePreview();
 });
 async function importPsd(f) {
   setStatus('PSDを読み込んでいます…');
@@ -709,11 +683,10 @@ async function importPsd(f) {
     }); };
     walk(psd.children);
     if (!leaves.length) { setStatus('PSDからレイヤー画像を取り出せませんでした。統合済みのPSDでは展開できません。', 'err'); return; }
-    // ag-psd children order is bottom -> top; index 0 = back layer
-    const slots = 6 - (objs.length - 1);
+    // ag-psd children order is bottom -> top; the PSD is ONE object holding all layers
     let layerSets = leaves.map((l) => [l]);
-    if (leaves.length > slots) {
-      const extra = leaves.length - slots;
+    if (leaves.length > 12) {
+      const extra = leaves.length - 12;
       layerSets = [leaves.slice(0, extra + 1)].concat(leaves.slice(extra + 1).map((l) => [l]));
     }
     const scale = Math.min(1, 1600 / Math.max(docW, docH));
@@ -730,32 +703,29 @@ async function importPsd(f) {
       files.push({ file: new File([blob], nm, { type: 'image/png' }), w: cv.width, h: cv.height });
     }
     stashObj();
-    const startIdx = cur;
-    files.forEach((fd, k) => {
-      let o;
-      if (k === 0) { o = objs[startIdx]; }
-      else { o = newObj(); objs.splice(startIdx + k, 0, o); }
-      if (o.objURL) URL.revokeObjectURL(o.objURL);
-      o.objType = 'image'; o.objFile = fd.file; o.objURL = URL.createObjectURL(fd.file);
-      o.objW = fd.w; o.objH = fd.h; o.objBytes = null;
-      o.behavior = 'none'; o.clipOnce = ''; o.clipLoop = ''; o.clips = [];
-      o.audioFile = null; o.audioURL = null;
-      o.psd = { group, index: k };
-      o.ui.image = defaultUI(); o.ui.plane = defaultUI();
-      o.ui.image.size = '1'; o.ui.plane.size = '1';
-    });
+    let o = objs[cur];
+    if (objHas(o, false) && o.objType !== 'psd') {
+      if (objs.length >= 6) { setStatus('オブジェクトが上限（6つ）です。いらないオブジェクトを削除してから読み込んでください。', 'err'); return; }
+      o = newObj(); objs.splice(cur + 1, 0, o); cur = cur + 1;
+    }
+    if (o.objURL) URL.revokeObjectURL(o.objURL);
+    if (o.layers) o.layers.forEach((L) => { if (L.url) URL.revokeObjectURL(L.url); });
+    o.objType = 'psd'; o.objFile = null; o.objURL = null;
+    o.layers = files.map((fd) => ({ file: fd.file, url: URL.createObjectURL(fd.file), name: fd.file.name }));
+    o.psdName = f.name;
+    o.objW = files[0].w; o.objH = files[0].h; o.objBytes = null;
+    o.behavior = 'none'; o.clipOnce = ''; o.clipLoop = ''; o.clips = [];
+    o.audioFile = null; o.audioURL = null;
+    o.psd = { group };
+    o.ui.image = defaultUI(); o.ui.plane = defaultUI();
     S.psdSpacing[group] = 0.02;
-    S.psdRev[group] = false;
-    cur = startIdx;
-    const o0 = objs[cur];
-    S.objType = o0.objType; S.objFile = o0.objFile; S.objURL = o0.objURL;
-    S.objW = o0.objW; S.objH = o0.objH; S.objBytes = o0.objBytes;
+    S.objType = 'psd'; S.objFile = null; S.objURL = null; S.ytId = '';
+    S.objW = o.objW; S.objH = o.objH; S.objBytes = null;
     S.behavior = 'none'; S.clipOnce = ''; S.clipLoop = ''; S.clips = [];
     S.audioFile = null; S.audioURL = null;
-    loadUI(o0.ui[S.mode]);
+    loadUI(o.ui[S.mode]);
     syncRotRows(); syncObjPanel(); refreshObjBar(); refreshButtons(); updatePreview();
-    applyPsdSpacing(group);
-    setStatus('PSDを ' + files.length + ' 枚のレイヤーに展開しました' + (leaves.length > files.length ? '（下のレイヤーは1枚にまとめました）' : '') + '。間隔は手順③の「レイヤー間隔」で調整できます。', 'ok');
+    setStatus('PSDを読み込みました（' + files.length + 'レイヤー）' + (leaves.length > files.length ? '。下のレイヤーは1枚にまとめました' : '') + '。位置・サイズ・向きは全体の設定で、レイヤーの間隔は手順③で調整できます。', 'ok');
   } catch (e) {
     setStatus('PSDの読み込みに失敗しました：' + (e && e.message ? e.message : e), 'err');
   }
@@ -768,7 +738,7 @@ const DROP_TXT = {
   image: 'クリックして画像を選ぶ（またはドロップ）',
   model: 'クリックしてGLBファイルを選ぶ（またはドロップ）',
   splat: 'クリックしてスプラットファイル（.spz / .ply / .splat）を選ぶ（またはドロップ）',
-  psd: 'クリックしてPSDファイルを選ぶ（レイヤーごとに展開します）',
+  psd: 'クリックしてPSDファイルを選ぶ（レイヤーをまとめて読み込みます）',
   audio: 'クリックして音声ファイル（MP3等）を選ぶ（またはドロップ）',
   youtube: 'YouTubeは上の欄にURLを入力します'
 };
@@ -1001,43 +971,33 @@ function drawViewport() {
   g += '<ellipse cx="' + gc[0].toFixed(1) + '" cy="' + gc[1].toFixed(1) + '" rx="' + (ow * K * 0.52).toFixed(1) + '" ry="' + (ow * K * 0.17).toFixed(1) + '" fill="rgba(20,30,40,0.20)"/>';
   const bc = P(ou, ov, oh);
   if (oh > 0.004) g += '<line x1="' + gc[0].toFixed(1) + '" y1="' + gc[1].toFixed(1) + '" x2="' + bc[0].toFixed(1) + '" y2="' + bc[1].toFixed(1) + '" stroke="#2e4a73" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>';
-  // PSD sibling layers: draw the whole stack at once (ghosted); click a layer to select it
-  const curObj = objs[cur];
-  if (!is3d && curObj && curObj.psd) {
-    const sibs = objs.map((o, idx) => ({ o, idx })).filter((e) => e.o.psd && e.o.psd.group === curObj.psd.group && e.idx !== cur)
-      .map((e) => {
-        const pz = parseFloat(e.o.ui[S.mode].posZ) || 0;
-        const a2 = (e.o.objW > 0 && e.o.objH > 0) ? (e.o.objH / e.o.objW) : 9 / 16;
-        const cfg = plane
-          ? { ou: st.posX, ov: -pz, oh: st.posY, ow: st.size, ohgt: st.size * a2, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ }
-          : { ou: st.posX, ov: st.posY, oh: pz, ow: st.size, ohgt: st.size * a2, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ };
-        return { e, cfg };
-      })
-      .sort((a, b) => plane ? (b.cfg.ov - a.cfg.ov) : (a.cfg.oh - b.cfg.oh));
-    sibs.forEach(({ e, cfg }) => {
-      const q = plateQuad(cfg);
-      let sg = '<polygon points="' + pts([q.fBL, q.fBR, q.fTR, q.fTL]) + '" fill="none" stroke="#8a97a3" stroke-width="1"/>';
-      if (e.o.objURL) {
-        const m = [(q.fTR[0] - q.fTL[0]) / 100, (q.fTR[1] - q.fTL[1]) / 100, (q.fBL[0] - q.fTL[0]) / 100, (q.fBL[1] - q.fTL[1]) / 100, q.fTL[0], q.fTL[1]];
-        sg += '<image href="' + e.o.objURL + '" width="100" height="100" preserveAspectRatio="none" transform="matrix(' + m.map((n) => n.toFixed(2)).join(' ') + ')"/>';
-      }
-      g += '<g data-psd-sib="' + e.idx + '" opacity="0.7" style="cursor:pointer">' + sg + '</g>';
-    });
-  }
   // active object faces
   let fBL, fBR, fTR, fTL, topC;
   let faces = '';
-  if (is3d) {
+  const psdObj = (S.objType === 'psd') ? objs[cur] : null;
+  if (psdObj && psdObj.layers && psdObj.layers.length) {
+    const sp = S.psdSpacing[psdObj.psd.group] != null ? S.psdSpacing[psdObj.psd.group] : 0.02;
+    psdObj.layers.forEach((L, k) => {
+      const pz = st.posZ + k * sp;
+      const cfg = plane
+        ? { ou: st.posX, ov: -pz, oh: st.posY, ow: st.size, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ }
+        : { ou: st.posX, ov: st.posY, oh: pz, ow: st.size, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ };
+      const q = plateQuad(cfg);
+      faces += '<polygon points="' + pts([q.fBL, q.fBR, q.fTR, q.fTL]) + '" fill="none" stroke="#5a6672" stroke-width="1.2"/>';
+      if (L.url) {
+        const m = [(q.fTR[0] - q.fTL[0]) / 100, (q.fTR[1] - q.fTL[1]) / 100, (q.fBL[0] - q.fTL[0]) / 100, (q.fBL[1] - q.fTL[1]) / 100, q.fTL[0], q.fTL[1]];
+        faces += '<image href="' + L.url + '" width="100" height="100" preserveAspectRatio="none" transform="matrix(' + m.map((n) => n.toFixed(2)).join(' ') + ')"/>';
+      }
+      fTL = q.fTL; fTR = q.fTR; fBL = q.fBL; fBR = q.fBR; topC = q.topC;
+    });
+  } else if (is3d) {
     const fp = [corner(-hw, -hd, oh), corner(hw, -hd, oh), corner(hw, hd, oh), corner(-hw, hd, oh)];
     faces += '<polygon points="' + pts(fp) + '" fill="rgba(255,255,255,0.30)" stroke="#5a6672" stroke-width="1.2"/>';
     topC = P(ou, ov, oh + ohgt);
   } else {
     const q = plateQuad({ ou, ov, oh, ow, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ });
     fTL = q.fTL; fTR = q.fTR; fBL = q.fBL; fBR = q.fBR; topC = q.topC;
-    if (curObj && curObj.psd) {
-      // PSD layers: keep the transparent parts transparent - outline only, no face fill
-      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="none" stroke="#5a6672" stroke-width="1.4"/>';
-    } else if (plane) {
+    if (plane) {
       faces += '<polygon points="' + pts([fBR, q.sBR, q.sTR, fTR]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
       faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
     } else {
@@ -1093,8 +1053,6 @@ function vpSvgPoint(e) {
 }
 
 document.addEventListener('pointerdown', (e) => {
-  const sib = e.target.closest ? e.target.closest('[data-psd-sib]') : null;
-  if (sib && $('#vpSvg') && $('#vpSvg').contains(sib)) { activateObj(parseInt(sib.dataset.psdSib, 10)); return; }
   const t = e.target.closest ? e.target.closest('[data-drag]') : null;
   if (!t || !$('#vpSvg') || !$('#vpSvg').contains(t)) return;
   const plane = S.mode === 'plane';
@@ -1362,7 +1320,7 @@ export const sRGBEncoding = SRGBColorSpace;`;
 
 function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
   const p = PRESETS[$('#stability').value];
-  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'image'); c.url = objURLs[i]; c.audio = (audioURLs && audioURLs[i]) || null; return c; });
+  const cfgs = flatObjs().map((o, i) => { const c = objCfg(o, 'image'); c.url = objURLs[i]; c.audio = (audioURLs && audioURLs[i]) || null; return c; });
   return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
 '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">\n' +
 '<title>ポスターAR</title>\n<style>\n' +
@@ -2193,7 +2151,7 @@ const PLANE_VIEWER_TEMPLATE =
 '</body>\n' +
 '</html>\n';
 function buildPlaneViewer(objURLs, audioURLs) {
-  const cfgs = objs.map((o, i) => { const c = objCfg(o, 'plane'); c.url = objURLs[i]; c.audio = (audioURLs && audioURLs[i]) || null; return c; });
+  const cfgs = flatObjs().map((o, i) => { const c = objCfg(o, 'plane'); c.url = objURLs[i]; c.audio = (audioURLs && audioURLs[i]) || null; return c; });
   return PLANE_VIEWER_TEMPLATE.split('%%OBJS%%').join(JSON.stringify(cfgs));
 }
 
@@ -2225,7 +2183,7 @@ function sendPlaneConfig(target) {
   if (objs.some((o) => !objHas(o, false))) return;
   const cfg = {
     type: 'plane-config',
-    objs: objs.map((o) => {
+    objs: flatObjs().map((o) => {
       const c = objCfg(o, 'plane');
       return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null), ytId: c.ytId };
     })
@@ -2271,7 +2229,7 @@ $('#testBtn').addEventListener('click', async () => {
       mind: mind,
       targetFile: S.targetFile,
       preset: PRESETS[$('#stability').value],
-      objs: objs.map((o) => {
+      objs: flatObjs().map((o) => {
         const c = objCfg(o, 'image');
         return { file: o.objFile, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null), ytId: c.ytId };
       })
@@ -2324,7 +2282,7 @@ $('#sendPhoneBtn').addEventListener('click', async () => {
     if (S.mode === 'plane') {
       meta = {
         mode: 'plane',
-        objs: objs.map((o, i) => {
+        objs: flatObjs().map((o, i) => {
           const c = objCfg(o, 'plane');
           return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, ytId: c.ytId, objW: o.objW, objH: o.objH, file: o.objFile ? 'obj' + i : null, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
         })
@@ -2335,7 +2293,7 @@ $('#sendPhoneBtn').addEventListener('click', async () => {
       meta = {
         mode: 'image',
         preset: PRESETS[$('#stability').value],
-        objs: objs.map((o, i) => {
+        objs: flatObjs().map((o, i) => {
           const c = objCfg(o, 'image');
           return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, ytId: c.ytId, file: o.objFile ? 'obj' + i : null, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
         })
@@ -2344,7 +2302,7 @@ $('#sendPhoneBtn').addEventListener('click', async () => {
       if (S.targetFile) fd.append('target', S.targetFile, S.targetFile.name || 'target');
       viewerName = 'image-viewer.html';
     }
-    objs.forEach((o, i) => {
+    flatObjs().forEach((o, i) => {
       if (o.objFile) fd.append('obj' + i, o.objFile, o.objFile.name || ('obj' + i));
       if (o.behavior === 'tap' && o.audioFile) fd.append('audio' + i, o.audioFile, o.audioFile.name || ('audio' + i));
     });
@@ -2379,11 +2337,11 @@ $('#exportBtn').addEventListener('click', async () => {
   if (S.mode === 'plane') {
     try {
       stashObj();
-      const names = objs.map((o, i) => o.objFile ? 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)) : null);
-      const audioNames = objs.map((o, i) => (o.behavior === 'tap' && o.audioFile) ? 'audio' + i + '.' + extOf(o.audioFile) : null);
+      const names = flatObjs().map((o, i) => o.objFile ? 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)) : null);
+      const audioNames = flatObjs().map((o, i) => (o.behavior === 'tap' && o.audioFile) ? 'audio' + i + '.' + extOf(o.audioFile) : null);
       const zip = new JSZip();
       zip.file('index.html', buildPlaneViewer(names.map((n) => n ? './' + n : null), audioNames.map((n) => n ? './' + n : null)));
-      objs.forEach((o, i) => { if (o.objFile) zip.file(names[i], o.objFile); if (audioNames[i]) zip.file(audioNames[i], o.audioFile); });
+      flatObjs().forEach((o, i) => { if (o.objFile) zip.file(names[i], o.objFile); if (audioNames[i]) zip.file(audioNames[i], o.audioFile); });
       zip.file('README.txt',
         '平面AR 書き出しファイル\n\n' +
         'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
@@ -2408,14 +2366,14 @@ $('#exportBtn').addEventListener('click', async () => {
     const mind = await ensureMind();
     stashObj();
     const targetName = 'target.' + extOf(S.targetFile);
-    const names = objs.map((o, i) => o.objFile ? 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)) : null);
-    const audioNames = objs.map((o, i) => (o.behavior === 'tap' && o.audioFile) ? 'audio' + i + '.' + extOf(o.audioFile) : null);
+    const names = flatObjs().map((o, i) => o.objFile ? 'obj' + i + '.' + (o.objType === 'model' ? 'glb' : extOf(o.objFile)) : null);
+    const audioNames = flatObjs().map((o, i) => (o.behavior === 'tap' && o.audioFile) ? 'audio' + i + '.' + extOf(o.audioFile) : null);
     const zip = new JSZip();
     zip.file('index.html', buildViewer('./targets.mind', names.map((n) => n ? './' + n : null), './' + targetName, audioNames.map((n) => n ? './' + n : null)));
     zip.file('three-shim.js', THREE_SHIM_SRC);
     zip.file('targets.mind', mind);
     zip.file(targetName, S.targetFile);
-    objs.forEach((o, i) => { if (o.objFile) zip.file(names[i], o.objFile); if (audioNames[i]) zip.file(audioNames[i], o.audioFile); });
+    flatObjs().forEach((o, i) => { if (o.objFile) zip.file(names[i], o.objFile); if (audioNames[i]) zip.file(audioNames[i], o.audioFile); });
     zip.file('README.txt',
       'ポスターAR 書き出しファイル\n\n' +
       'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
