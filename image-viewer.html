@@ -47,6 +47,7 @@ function gotConfig(d) {
              rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, flipSplat: o.flipSplat, objW: o.objW, objH: o.objH,
              animType: o.animType, animSpeed: o.animSpeed, splatType: o.splatType,
              ytId: o.ytId || "", objW: o.objW || 0, objH: o.objH || 0, behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
+             frames: o.frameFiles ? o.frameFiles.map(function (f) { return URL.createObjectURL(f); }) : (o.frames || null), fps: o.fps || 12,
              audio: o.audioFile ? URL.createObjectURL(o.audioFile) : null };
   });
   var h = document.querySelector('#hint');
@@ -91,6 +92,7 @@ try {
     jobs.push(getBlob('mind').then(function (b) { meta.__mind = b; }));
     if (meta.files && meta.files.indexOf('target') >= 0) jobs.push(getBlob('target').then(function (b) { meta.__target = b; }));
     meta.objs.forEach(function (o) { if (o.audio) jobs.push(getBlob(o.audio).then(function (b) { o.audioFile = b; })); });
+    meta.objs.forEach(function (o) { if (o.frames) { o.frameFiles = []; o.frames.forEach(function (nm, j) { jobs.push(getBlob(nm).then(function (b) { o.frameFiles[j] = b; })); }); } });
     return Promise.all(jobs).then(function () { return meta; });
   }).then(function (meta) {
     gotConfig({ mind: meta.__mind, targetFile: meta.__target || null, preset: meta.preset || null, objs: meta.objs });
@@ -103,7 +105,7 @@ try {
 import * as THREE from 'three';
 import { MindARThree } from 'mindar-image-three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-var BAKED_OBJS = [{"type":"video","bytes":0,"posX":0,"posY":0,"posZ":0,"size":1,"rotX":0,"rotY":0,"rotZ":0,"flipSplat":true,"objW":0,"objH":0,"animType":"none","animSpeed":1,"splatType":"SPZ","behavior":"none","clipOnce":"","clipLoop":"","ytId":"","audio":null,"hasAudio":false}];
+var BAKED_OBJS = [{"type":"video","bytes":0,"posX":0,"posY":0,"posZ":0,"size":1,"rotX":0,"rotY":0,"rotZ":0,"flipSplat":true,"objW":0,"objH":0,"animType":"none","animSpeed":1,"splatType":"SPZ","behavior":"none","clipOnce":"","clipLoop":"","ytId":"","audio":null,"hasAudio":false,"fps":12}];
 var BAKED_MIND = "";
 var BAKED_PRESET = { filterMinCF: 0.001, filterBeta: 0.01, missTolerance: 20, warmupTolerance: 5 };
 function main() {
@@ -261,6 +263,19 @@ OBJS.forEach(function (o, idx) {
     var sh = groundShadow(o.size, o.size * 0.45);
     sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002);
     holder.add(sh);
+  } else if (o.type === "anim") {
+    var scv = document.createElement("canvas"); scv.width = o.objW || 256; scv.height = o.objH || 256;
+    var sctx = scv.getContext("2d");
+    var stex = new THREE.CanvasTexture(scv); stex.colorSpace = THREE.SRGBColorSpace;
+    var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: stex, transparent: true }));
+    animG.add(mesh);
+    var sh = groundShadow(o.size, o.size * 0.45);
+    sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002);
+    holder.add(sh);
+    var seq = { cv: scv, ctx: sctx, tex: stex, fps: o.fps || 12, cur: -1, imgs: [] };
+    (o.frames || []).forEach(function (u) { var im = new Image(); im.src = u; seq.imgs.push(im); });
+    st.seq = seq;
   } else if (o.type === "audio") {
     var acv = document.createElement("canvas"); acv.width = 256; acv.height = 256;
     var actx = acv.getContext("2d");
@@ -343,7 +358,7 @@ renderer.domElement.addEventListener("pointerdown", function (e) {
   rayc.setFromCamera(nd, camera);
   for (var i = 0; i < animStates.length; i++) { var s2 = animStates[i]; if ((s2.behavior || s2.audioObj) && s2.hit && rayc.intersectObject(s2.hit, true).length) { toggleBehavior(s2); break; } }
 });
-mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } } if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); ytUpdate(camera, ytFound); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });
+mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.seq && st.seq.imgs.length) { var sq = st.seq; var fi = Math.floor(t * sq.fps) % sq.imgs.length; if (fi !== sq.cur && sq.imgs[fi].complete && sq.imgs[fi].naturalWidth) { sq.cur = fi; sq.ctx.clearRect(0, 0, sq.cv.width, sq.cv.height); sq.ctx.drawImage(sq.imgs[fi], 0, 0, sq.cv.width, sq.cv.height); sq.tex.needsUpdate = true; } } if (st.mixer) st.mixer.update(dt); if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } } if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); ytUpdate(camera, ytFound); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });
 }
 if (window.__ARCFG_PROMISE) { window.__ARCFG_PROMISE.then(function () { main(); }); } else { main(); }
 </script>
