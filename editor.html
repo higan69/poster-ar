@@ -915,21 +915,47 @@ function drawViewport() {
   g += '<ellipse cx="' + gc[0].toFixed(1) + '" cy="' + gc[1].toFixed(1) + '" rx="' + (ow * K * 0.52).toFixed(1) + '" ry="' + (ow * K * 0.17).toFixed(1) + '" fill="rgba(20,30,40,0.20)"/>';
   const bc = P(ou, ov, oh);
   if (oh > 0.004) g += '<line x1="' + gc[0].toFixed(1) + '" y1="' + gc[1].toFixed(1) + '" x2="' + bc[0].toFixed(1) + '" y2="' + bc[1].toFixed(1) + '" stroke="#2e4a73" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>';
-  // faces: front (dv=-hd) and right (du=+hw)
-  const fBL = corner(-hw, -hd, oh), fBR = corner(hw, -hd, oh), fTR = corner(hw, -hd, oh + ohgt), fTL = corner(-hw, -hd, oh + ohgt);
-  const rBL = corner(hw, -hd, oh), rBR = corner(hw, hd, oh), rTR = corner(hw, hd, oh + ohgt), rTL = corner(hw, -hd, oh + ohgt);
-  const tBack = corner(-hw, hd, oh + ohgt);
+  // faces. Flat media: a standing plate with the full 3-axis orientation applied
+  // (rotZ in its own plane, rotX tipping around its width axis, rotY yaw) so the
+  // tilt sliders show in the drawing, mirroring the viewer's euler order.
+  const rotAx = (v, ax, a) => {
+    const c = Math.cos(a), sn2 = Math.sin(a);
+    const dot = ax[0] * v[0] + ax[1] * v[1] + ax[2] * v[2];
+    return [
+      v[0] * c + (ax[1] * v[2] - ax[2] * v[1]) * sn2 + ax[0] * dot * (1 - c),
+      v[1] * c + (ax[2] * v[0] - ax[0] * v[2]) * sn2 + ax[1] * dot * (1 - c),
+      v[2] * c + (ax[0] * v[1] - ax[1] * v[0]) * sn2 + ax[2] * dot * (1 - c)
+    ];
+  };
+  let fBL, fBR, fTR, fTL, topC;
   let faces = '';
   if (is3d) {
     const fp = [corner(-hw, -hd, oh), corner(hw, -hd, oh), corner(hw, hd, oh), corner(-hw, hd, oh)];
     faces += '<polygon points="' + pts(fp) + '" fill="rgba(255,255,255,0.30)" stroke="#5a6672" stroke-width="1.2"/>';
+    topC = P(ou, ov, oh + ohgt);
   } else {
-    faces += '<polygon points="' + pts([rBL, rBR, rTR, rTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+    const hh = ohgt / 2;
+    const C = [ou, ov, oh + hh];
+    let eW = [1, 0, 0], eH = [0, 0, 1], eN = [0, -1, 0];
+    const aZ = (st.rotZ || 0) * Math.PI / 180;
+    eW = rotAx(eW, eN, aZ); eH = rotAx(eH, eN, aZ);
+    const aX = (st.rotX || 0) * Math.PI / 180;
+    eH = rotAx(eH, eW, aX); eN = rotAx(eN, eW, aX);
+    const aY = (st.rotY || 0) * Math.PI / 180;
+    eW = rotAx(eW, [0, 0, 1], aY); eH = rotAx(eH, [0, 0, 1], aY); eN = rotAx(eN, [0, 0, 1], aY);
+    const at = (sw, sh) => [C[0] + eW[0] * hw * sw + eH[0] * hh * sh, C[1] + eW[1] * hw * sw + eH[1] * hh * sh, C[2] + eW[2] * hw * sw + eH[2] * hh * sh];
+    const qTL = at(-1, 1), qTR = at(1, 1), qBL = at(-1, -1), qBR = at(1, -1);
+    fTL = P(qTL[0], qTL[1], qTL[2]); fTR = P(qTR[0], qTR[1], qTR[2]);
+    fBL = P(qBL[0], qBL[1], qBL[2]); fBR = P(qBR[0], qBR[1], qBR[2]);
+    const sTR = P(qTR[0] - eN[0] * odep, qTR[1] - eN[1] * odep, qTR[2] - eN[2] * odep);
+    const sBR = P(qBR[0] - eN[0] * odep, qBR[1] - eN[1] * odep, qBR[2] - eN[2] * odep);
+    faces += '<polygon points="' + pts([fBR, sBR, sTR, fTR]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
     faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
+    const tc = at(0, 1);
+    topC = P(tc[0], tc[1], tc[2]);
   }
   g += '<g data-drag="move" style="cursor:grab">' + faces + '</g>';
   // height handle
-  const topC = P(ou, ov, oh + ohgt);
   const hx = topC[0], hy = topC[1] - 16;
   g += '<line x1="' + topC[0].toFixed(1) + '" y1="' + topC[1].toFixed(1) + '" x2="' + hx.toFixed(1) + '" y2="' + hy.toFixed(1) + '" stroke="#2e4a73" stroke-width="1" stroke-dasharray="3 3"/>';
   g += '<g data-drag="height" style="cursor:ns-resize"><circle cx="' + hx.toFixed(1) + '" cy="' + hy.toFixed(1) + '" r="9" fill="#2e4a73"/><text x="' + hx.toFixed(1) + '" y="' + (hy + 1).toFixed(1) + '" font-size="11" fill="#fff" text-anchor="middle" dominant-baseline="middle">↕</text></g>';
