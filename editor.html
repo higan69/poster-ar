@@ -450,6 +450,8 @@ function applyMode() {
     ? '床や机などの平面の上に置いて表示するものです。'
     : '認識したときに、印刷物の上に重ねて表示するものです。';
   document.querySelectorAll('.imgOnly').forEach((el) => { el.style.display = plane ? 'none' : ''; });
+  const splatTab = document.querySelector('#objTabs [data-type="splat"]');
+  if (splatTab) splatTab.style.display = plane ? 'none' : ''; // 3DGSは平面モードでは使えないのでタブ自体を隠す
   $('#stabilityGroup').style.display = plane ? 'none' : '';
   $('#planeCtlNote').style.display = plane ? 'block' : 'none';
   $('#planeStep4Note').style.display = plane ? 'block' : 'none';
