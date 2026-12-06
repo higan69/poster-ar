@@ -935,7 +935,7 @@ function drawViewport() {
     const fp = [corner(-hw, -hd, oh), corner(hw, -hd, oh), corner(hw, hd, oh), corner(-hw, hd, oh)];
     faces += '<polygon points="' + pts(fp) + '" fill="rgba(255,255,255,0.30)" stroke="#5a6672" stroke-width="1.2"/>';
     topC = P(ou, ov, oh + ohgt);
-  } else {
+  } else if (plane) {
     const hh = ohgt / 2;
     const C = [ou, ov, oh + hh];
     let eW = [1, 0, 0], eH = [0, 0, 1], eN = [0, -1, 0];
@@ -955,6 +955,24 @@ function drawViewport() {
     faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
     const tc = at(0, 1);
     topC = P(tc[0], tc[1], tc[2]);
+  } else {
+    // image mode: flat media lie parallel to the poster (their true 0-degree pose);
+    // the three tilts apply on top of that, in the viewer's euler order (Rz, then Ry, then Rx)
+    const hh = ohgt / 2;
+    const C = [ou, ov, oh];
+    const aX = (st.rotX || 0) * Math.PI / 180, aY = (st.rotY || 0) * Math.PI / 180, aZ = (st.rotZ || 0) * Math.PI / 180;
+    const cX = Math.cos(aX), sX = Math.sin(aX), cY = Math.cos(aY), sY = Math.sin(aY), cZ = Math.cos(aZ), sZ = Math.sin(aZ);
+    const cornerF = (lx, ly, dz) => {
+      let x = lx * cZ - ly * sZ, y = lx * sZ + ly * cZ, z = dz || 0;
+      const x2 = x * cY + z * sY, z2 = -x * sY + z * cY; x = x2; z = z2;
+      const y2 = y * cX - z * sX, z3 = y * sX + z * cX; y = y2; z = z3;
+      return P(C[0] + x, C[1] + y, C[2] + z);
+    };
+    fTL = cornerF(-hw, hh); fTR = cornerF(hw, hh); fBL = cornerF(-hw, -hh); fBR = cornerF(hw, -hh);
+    const eTL = cornerF(-hw, hh, -0.015), eTR = cornerF(hw, hh, -0.015), eBL = cornerF(-hw, -hh, -0.015), eBR = cornerF(hw, -hh, -0.015);
+    faces += '<polygon points="' + pts([eBL, eBR, eTR, eTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+    faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
+    topC = P(C[0], C[1], C[2]);
   }
   g += '<g data-drag="move" style="cursor:grab">' + faces + '</g>';
   // height handle
