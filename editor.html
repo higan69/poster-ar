@@ -1053,12 +1053,13 @@ function drawViewport() {
   } else {
     const q = plateQuad({ ou, ov, oh, ow, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ });
     fTL = q.fTL; fTR = q.fTR; fBL = q.fBL; fBR = q.fBR; topC = q.topC;
+    const noFill = (S.objType === 'anim' || S.objType === 'image');
     if (plane) {
-      faces += '<polygon points="' + pts([fBR, q.sBR, q.sTR, fTR]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
-      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
+      if (!noFill) faces += '<polygon points="' + pts([fBR, q.sBR, q.sTR, fTR]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="' + (noFill ? 'rgba(255,255,255,0)' : '#ffffff') + '" pointer-events="all" stroke="#5a6672" stroke-width="1.4"/>';
     } else {
-      faces += '<polygon points="' + pts([q.eBL, q.eBR, q.eTR, q.eTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
-      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
+      if (!noFill) faces += '<polygon points="' + pts([q.eBL, q.eBR, q.eTR, q.eTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="' + (noFill ? 'rgba(255,255,255,0)' : '#ffffff') + '" pointer-events="all" stroke="#5a6672" stroke-width="1.4"/>';
     }
   }
   g += '<g data-drag="move" style="cursor:grab">' + faces + '</g>';
