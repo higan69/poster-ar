@@ -236,6 +236,25 @@ function main() {
         var dir = new THREE.DirectionalLight(0xffffff, 0.85);
         dir.position.set(3, 6, 2);
         scene.add(dir);
+        // Grounding shadow (simple, lightweight; decided 2026-12-05): a soft radial-gradient
+        // ellipse on the poster plane / floor just under each object. No shadow maps:
+        // video/image materials are unlit and 3DGS cannot use three.js shadows.
+        var shadowTex = null;
+        function groundShadow(w, d) {
+          if (!shadowTex) {
+            var cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;
+            var cx = cv.getContext("2d");
+            var g = cx.createRadialGradient(64, 64, 4, 64, 64, 62);
+            g.addColorStop(0, "rgba(0,0,0,0.38)");
+            g.addColorStop(0.6, "rgba(0,0,0,0.18)");
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);
+            shadowTex = new THREE.CanvasTexture(cv);
+          }
+          var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+          m.renderOrder = 1;
+          return m;
+        }
 
         reticle = new THREE.Group();
         var ring = new THREE.Mesh(
@@ -299,6 +318,12 @@ function main() {
             content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
           }
           animG.add(content);
+          if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video") {
+            var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);
+            sh.rotation.x = -Math.PI / 2;
+            sh.position.set(0, 0.002, 0);
+            objG.add(sh);
+          }
           var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === 'tap', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };
           animStates.push(st);
           if (o.audio) { var au = document.createElement('audio'); au.src = o.audio; au.loop = true; au.preload = 'auto'; document.body.appendChild(au); st.audio = au; }

@@ -1120,6 +1120,25 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
 'scene.add(new THREE.AmbientLight(0xffffff, 1.4));\n' +
 'var dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(1, 2, 3); scene.add(dl);\n' +
 'var anchor = mindarThree.addAnchor(0);\n' +
+'// Grounding shadow (simple, lightweight; decided 2026-12-05): a soft radial-gradient\n' +
+'// ellipse on the poster plane / floor just under each object. No shadow maps:\n' +
+'// video/image materials are unlit and 3DGS cannot use three.js shadows.\n' +
+'var shadowTex = null;\n' +
+'function groundShadow(w, d) {\n' +
+'  if (!shadowTex) {\n' +
+'    var cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;\n' +
+'    var cx = cv.getContext("2d");\n' +
+'    var g = cx.createRadialGradient(64, 64, 4, 64, 64, 62);\n' +
+'    g.addColorStop(0, "rgba(0,0,0,0.38)");\n' +
+'    g.addColorStop(0.6, "rgba(0,0,0,0.18)");\n' +
+'    g.addColorStop(1, "rgba(0,0,0,0)");\n' +
+'    cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);\n' +
+'    shadowTex = new THREE.CanvasTexture(cv);\n' +
+'  }\n' +
+'  var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));\n' +
+'  m.renderOrder = 1;\n' +
+'  return m;\n' +
+'}\n' +
 'var animStates = [];\n' +
 'var sparkPromise = null;\n' +
 'function getSpark() { if (!sparkPromise) { sparkPromise = import("@sparkjsdev/spark").then(function (Spark) { var sr = new Spark.SparkRenderer({ renderer: renderer }); scene.add(sr); return Spark; }); } return sparkPromise; }\n' +
@@ -1146,6 +1165,9 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
 '      else { splat.position.set(-center.x, -center.y, -box.min.z); }\n' +
 '      inner.scale.setScalar(o.size / maxDim);\n' +
 '      animG.add(inner);\n' +
+'      var sh = groundShadow(o.size, o.size * 0.5);\n' +
+'      sh.position.set(0, -sizeV.y * (o.size / maxDim) / 2, 0.002);\n' +
+'      holder.add(sh);\n' +
 '    });\n' +
 '  } else if (o.type === "video" || o.type === "image") {\n' +
 '    var tex;\n' +
@@ -1155,6 +1177,9 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
 '    var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;\n' +
 '    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: o.type === "image" }));\n' +
 '    animG.add(mesh);\n' +
+'    var sh = groundShadow(o.size, o.size * 0.45);\n' +
+'    sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002);\n' +
+'    holder.add(sh);\n' +
 '  } else if (o.type === "audio") {\n' +
 '    var acv = document.createElement("canvas"); acv.width = 256; acv.height = 256;\n' +
 '    var actx = acv.getContext("2d");\n' +
@@ -1166,6 +1191,9 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
 '    var atex = new THREE.CanvasTexture(acv); atex.colorSpace = THREE.SRGBColorSpace;\n' +
 '    var amesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size), new THREE.MeshBasicMaterial({ map: atex, transparent: true, side: THREE.DoubleSide }));\n' +
 '    animG.add(amesh);\n' +
+'    var sh = groundShadow(o.size, o.size * 0.45);\n' +
+'    sh.position.set(0, -o.size / 2 - 0.01, 0.002);\n' +
+'    holder.add(sh);\n' +
 '    st.hit = amesh; st.audioObj = true;\n' +
 '    var au3 = document.createElement("audio"); au3.src = o.url; au3.loop = true; au3.preload = "auto"; document.body.appendChild(au3); st.audio = au3;\n' +
 '  } else if (o.type === "model") {\n' +
@@ -1190,6 +1218,9 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
 '      }\n' +
 '      inner.scale.setScalar(o.size / maxDim);\n' +
 '      animG.add(inner);\n' +
+'      var sh = groundShadow(o.size, o.size * 0.5);\n' +
+'      sh.position.set(0, -sizeV.y * (o.size / maxDim) / 2, 0.002);\n' +
+'      holder.add(sh);\n' +
 '    });\n' +
 '  }\n' +
 '});\n' +
@@ -1435,6 +1466,25 @@ const PLANE_VIEWER_TEMPLATE =
 '        var dir = new THREE.DirectionalLight(0xffffff, 0.85);\n' +
 '        dir.position.set(3, 6, 2);\n' +
 '        scene.add(dir);\n' +
+'        // Grounding shadow (simple, lightweight; decided 2026-12-05): a soft radial-gradient\n' +
+'        // ellipse on the poster plane / floor just under each object. No shadow maps:\n' +
+'        // video/image materials are unlit and 3DGS cannot use three.js shadows.\n' +
+'        var shadowTex = null;\n' +
+'        function groundShadow(w, d) {\n' +
+'          if (!shadowTex) {\n' +
+'            var cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;\n' +
+'            var cx = cv.getContext("2d");\n' +
+'            var g = cx.createRadialGradient(64, 64, 4, 64, 64, 62);\n' +
+'            g.addColorStop(0, "rgba(0,0,0,0.38)");\n' +
+'            g.addColorStop(0.6, "rgba(0,0,0,0.18)");\n' +
+'            g.addColorStop(1, "rgba(0,0,0,0)");\n' +
+'            cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);\n' +
+'            shadowTex = new THREE.CanvasTexture(cv);\n' +
+'          }\n' +
+'          var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));\n' +
+'          m.renderOrder = 1;\n' +
+'          return m;\n' +
+'        }\n' +
 '\n' +
 '        reticle = new THREE.Group();\n' +
 '        var ring = new THREE.Mesh(\n' +
@@ -1498,6 +1548,12 @@ const PLANE_VIEWER_TEMPLATE =
 '            content.rotation.z = (o.rotZ || 0) * Math.PI / 180;\n' +
 '          }\n' +
 '          animG.add(content);\n' +
+'          if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video") {\n' +
+'            var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);\n' +
+'            sh.rotation.x = -Math.PI / 2;\n' +
+'            sh.position.set(0, 0.002, 0);\n' +
+'            objG.add(sh);\n' +
+'          }\n' +
 '          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === \'tap\', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };\n' +
 '          animStates.push(st);\n' +
 '          if (o.audio) { var au = document.createElement(\'audio\'); au.src = o.audio; au.loop = true; au.preload = \'auto\'; document.body.appendChild(au); st.audio = au; }\n' +

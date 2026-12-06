@@ -119,6 +119,25 @@ var camera = mindarThree.camera;
 scene.add(new THREE.AmbientLight(0xffffff, 1.4));
 var dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(1, 2, 3); scene.add(dl);
 var anchor = mindarThree.addAnchor(0);
+// Grounding shadow (simple, lightweight; decided 2026-12-05): a soft radial-gradient
+// ellipse on the poster plane / floor just under each object. No shadow maps:
+// video/image materials are unlit and 3DGS cannot use three.js shadows.
+var shadowTex = null;
+function groundShadow(w, d) {
+  if (!shadowTex) {
+    var cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;
+    var cx = cv.getContext("2d");
+    var g = cx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, "rgba(0,0,0,0.38)");
+    g.addColorStop(0.6, "rgba(0,0,0,0.18)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);
+    shadowTex = new THREE.CanvasTexture(cv);
+  }
+  var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  m.renderOrder = 1;
+  return m;
+}
 var animStates = [];
 var sparkPromise = null;
 function getSpark() { if (!sparkPromise) { sparkPromise = import("@sparkjsdev/spark").then(function (Spark) { var sr = new Spark.SparkRenderer({ renderer: renderer }); scene.add(sr); return Spark; }); } return sparkPromise; }
@@ -145,6 +164,9 @@ OBJS.forEach(function (o, idx) {
       else { splat.position.set(-center.x, -center.y, -box.min.z); }
       inner.scale.setScalar(o.size / maxDim);
       animG.add(inner);
+      var sh = groundShadow(o.size, o.size * 0.5);
+      sh.position.set(0, -sizeV.y * (o.size / maxDim) / 2, 0.002);
+      holder.add(sh);
     });
   } else if (o.type === "video" || o.type === "image") {
     var tex;
@@ -154,6 +176,9 @@ OBJS.forEach(function (o, idx) {
     var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;
     var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: o.type === "image" }));
     animG.add(mesh);
+    var sh = groundShadow(o.size, o.size * 0.45);
+    sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002);
+    holder.add(sh);
   } else if (o.type === "audio") {
     var acv = document.createElement("canvas"); acv.width = 256; acv.height = 256;
     var actx = acv.getContext("2d");
@@ -165,6 +190,9 @@ OBJS.forEach(function (o, idx) {
     var atex = new THREE.CanvasTexture(acv); atex.colorSpace = THREE.SRGBColorSpace;
     var amesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size), new THREE.MeshBasicMaterial({ map: atex, transparent: true, side: THREE.DoubleSide }));
     animG.add(amesh);
+    var sh = groundShadow(o.size, o.size * 0.45);
+    sh.position.set(0, -o.size / 2 - 0.01, 0.002);
+    holder.add(sh);
     st.hit = amesh; st.audioObj = true;
     var au3 = document.createElement("audio"); au3.src = o.url; au3.loop = true; au3.preload = "auto"; document.body.appendChild(au3); st.audio = au3;
   } else if (o.type === "model") {
@@ -189,6 +217,9 @@ OBJS.forEach(function (o, idx) {
       }
       inner.scale.setScalar(o.size / maxDim);
       animG.add(inner);
+      var sh = groundShadow(o.size, o.size * 0.5);
+      sh.position.set(0, -sizeV.y * (o.size / maxDim) / 2, 0.002);
+      holder.add(sh);
     });
   }
 });
