@@ -30,6 +30,7 @@
               font-weight:700; padding:11px 16px; display:none; }
   #credit { position:fixed; left:12px; bottom:14px; z-index:10; color:rgba(255,255,255,.75);
             font-size:11px; pointer-events:none; }
+  #startBtn { position:fixed; left:50%; bottom:18%; transform:translateX(-50%); z-index:60; background:#2e4a73; color:#fff; border:none; border-radius:999px; padding:16px 30px; font-size:17px; font-weight:700; box-shadow:0 4px 16px rgba(0,0,0,.35); }
 </style>
 </head>
 <body>
@@ -39,6 +40,7 @@
 <button id="recenter" type="button">中心を合わせ直す</button>
 <button id="soundBtn" type="button">音声：オフ</button>
 <button id="audioBtn" type="button" style="display:none">音声を再生</button>
+<button id="startBtn" type="button" style="display:none">タップしてARを開始</button>
 
 <script>
 window.__ARCFG = null;
@@ -546,6 +548,20 @@ function main() {
   };
 
   var started = false;
+  var engineReady = function () {
+    setStatus('準備ができました。ボタンを押すと、モーションセンサーの許可ダイアログ（英語）が出ます。');
+    var btn = document.getElementById('startBtn');
+    btn.style.display = 'block';
+    btn.addEventListener('click', function () {
+      btn.style.display = 'none';
+      var reqs = [];
+      try {
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') reqs.push(DeviceMotionEvent.requestPermission());
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') reqs.push(DeviceOrientationEvent.requestPermission());
+      } catch (e) {}
+      Promise.all(reqs.map(function (pr) { return Promise.resolve(pr).catch(function () { return 'denied'; }); })).then(function () { onxrloaded(); });
+    }, { once: true });
+  };
   var onxrloaded = function () {
    try {
     setStatus('エンジンを起動しています…（カメラ許可の確認が出ます）');
@@ -580,8 +596,8 @@ function main() {
       .then(function () { return loadScript(CDN + '@8thwall/xrextras@1.0.0/dist/xrextras.js'); })
       .then(function () { return loadScript(CDN + '@8thwall/landing-page@1.0.0/dist/landing-page.js'); });
   }).then(function () {
-    if (window.XR8) { onxrloaded(); return; }
-    window.addEventListener('xrloaded', onxrloaded);
+    if (window.XR8) { engineReady(); return; }
+    window.addEventListener('xrloaded', engineReady);
     return loadScript(CDN + '@8thwall/engine-binary@1/dist/xr.js', {
       'data-preload-chunks': 'slam', 'crossorigin': 'anonymous', 'async': ''
     });
