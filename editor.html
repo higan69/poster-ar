@@ -1001,7 +1001,7 @@ function drawViewport() {
       .sort((a, b) => plane ? (b.cfg.ov - a.cfg.ov) : (a.cfg.oh - b.cfg.oh));
     sibs.forEach(({ e, cfg }) => {
       const q = plateQuad(cfg);
-      let sg = '<polygon points="' + pts([q.fBL, q.fBR, q.fTR, q.fTL]) + '" fill="#ffffff" stroke="#8a97a3" stroke-width="1"/>';
+      let sg = '<polygon points="' + pts([q.fBL, q.fBR, q.fTR, q.fTL]) + '" fill="none" stroke="#8a97a3" stroke-width="1"/>';
       if (e.o.objURL) {
         const m = [(q.fTR[0] - q.fTL[0]) / 100, (q.fTR[1] - q.fTL[1]) / 100, (q.fBL[0] - q.fTL[0]) / 100, (q.fBL[1] - q.fTL[1]) / 100, q.fTL[0], q.fTL[1]];
         sg += '<image href="' + e.o.objURL + '" width="100" height="100" preserveAspectRatio="none" transform="matrix(' + m.map((n) => n.toFixed(2)).join(' ') + ')"/>';
@@ -1019,12 +1019,16 @@ function drawViewport() {
   } else {
     const q = plateQuad({ ou, ov, oh, ow, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ });
     fTL = q.fTL; fTR = q.fTR; fBL = q.fBL; fBR = q.fBR; topC = q.topC;
-    if (plane) {
+    if (curObj && curObj.psd) {
+      // PSD layers: keep the transparent parts transparent - outline only, no face fill
+      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="none" stroke="#5a6672" stroke-width="1.4"/>';
+    } else if (plane) {
       faces += '<polygon points="' + pts([fBR, q.sBR, q.sTR, fTR]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
     } else {
       faces += '<polygon points="' + pts([q.eBL, q.eBR, q.eTR, q.eTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+      faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
     }
-    faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
   }
   g += '<g data-drag="move" style="cursor:grab">' + faces + '</g>';
   // height handle
