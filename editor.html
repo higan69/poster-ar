@@ -161,13 +161,13 @@
 
 <section>
   <h2><span class="no">3</span>位置・サイズ・向き</h2>
-  <p class="desc">下のプレビューで見ながら調整します。プレビューは印刷物を斜めから見た疑似3D表示で、奥行き（手前へ）と傾きも目安として分かります。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
+  <p class="desc">下の見取り図で見ながら調整します。見取り図のオブジェクトはドラッグで移動、上の丸（↕）で高さが変えられます。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
   <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。左右のずれ・前後のずれは、タップした場所を基準にオブジェクトをずらします（複数オブジェクトの並びの調整にも使えます）。置く場所はARの中でタップして決めます。3Dモデルは前後の傾き・面の回転も効きます。</p>
 
   <div class="ctlgroup">位置</div>
   <div class="ctl"><span id="posXLabel">左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
   <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><span class="val" id="posYVal">0.00</span></div>
-  <div class="ctl"><span id="posZLabel">手前へ</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
+  <div class="ctl"><span id="posZLabel">高さ（浮かせる）</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
   <div class="ctl" id="psdRow" style="display:none"><span>レイヤー間隔</span><input type="range" id="psdSpacing" min="0" max="0.15" step="0.005" value="0.02"><span class="val" id="psdSpacingVal">0.02</span></div>
   <div class="ctl" id="psdRevRow" style="display:none"><span>重なりを逆にする</span><input type="checkbox" id="psdRev"></div>
 
@@ -462,7 +462,7 @@ function applyMode() {
   $('#sizeLabel').textContent = plane ? '幅（m）' : '大きさ';
   $('#posYLabel').textContent = plane ? '地面からの高さ' : '上下';
   $('#posXLabel').textContent = plane ? '左右のずれ（m）' : '左右';
-  $('#posZLabel').textContent = plane ? '前後のずれ（m）' : '手前へ';
+  $('#posZLabel').textContent = plane ? '前後のずれ（m）' : '高さ（浮かせる）';
   refreshButtons();
 }
 
