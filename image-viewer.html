@@ -18,6 +18,7 @@
   #sound-btn { position:fixed; right:14px; bottom:18px; z-index:45; font-size:14px; font-weight:700; padding:11px 16px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; }
   #audio-btn { position:fixed; left:14px; bottom:18px; z-index:45; font-size:14px; font-weight:700; padding:11px 16px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#173a5e; }
   #err { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; color:#fff; text-align:center; background:rgba(0,0,0,.7); font-size:15px; line-height:1.6; padding:20px; }
+  .ytFrame { position:fixed; left:0; top:0; z-index:15; border:0; transform-origin:0 0; background:#000; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -42,10 +43,10 @@ function gotConfig(d) {
   window.__AR_TARGET = d.targetFile ? URL.createObjectURL(d.targetFile) : '';
   window.__AR_PRESET = d.preset || null;
   window.__AR_OBJS = d.objs.map(function (o) {
-    return { type: o.type, url: URL.createObjectURL(o.file), size: o.size, posX: o.posX, posY: o.posY, posZ: o.posZ,
+    return { type: o.type, url: o.file ? URL.createObjectURL(o.file) : null, size: o.size, posX: o.posX, posY: o.posY, posZ: o.posZ,
              rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, flipSplat: o.flipSplat, objW: o.objW, objH: o.objH,
              animType: o.animType, animSpeed: o.animSpeed, splatType: o.splatType,
-             behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
+             ytId: o.ytId || "", objW: o.objW || 0, objH: o.objH || 0, behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
              audio: o.audioFile ? URL.createObjectURL(o.audioFile) : null };
   });
   var h = document.querySelector('#hint');
@@ -86,7 +87,7 @@ try {
     return fetch(RELAY_URL + '/pkg/' + pkg + '/' + name).then(function (r) { if (!r.ok) throw new Error(name); return r.blob(); });
   }
   fetch(RELAY_URL + '/pkg/' + pkg + '/meta').then(function (r) { if (!r.ok) throw new Error('meta'); return r.json(); }).then(function (meta) {
-    var jobs = meta.objs.map(function (o) { return getBlob(o.file).then(function (b) { o.file = b; }); });
+    var jobs = meta.objs.map(function (o) { return o.file ? getBlob(o.file).then(function (b) { o.file = b; }) : Promise.resolve(); });
     jobs.push(getBlob('mind').then(function (b) { meta.__mind = b; }));
     if (meta.files && meta.files.indexOf('target') >= 0) jobs.push(getBlob('target').then(function (b) { meta.__target = b; }));
     meta.objs.forEach(function (o) { if (o.audio) jobs.push(getBlob(o.audio).then(function (b) { o.audioFile = b; })); });
@@ -102,7 +103,7 @@ try {
 import * as THREE from 'three';
 import { MindARThree } from 'mindar-image-three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-var BAKED_OBJS = [{"type":"video","bytes":0,"posX":0,"posY":0,"posZ":0,"size":1,"rotX":0,"rotY":0,"rotZ":0,"flipSplat":true,"objW":0,"objH":0,"animType":"none","animSpeed":1,"splatType":"SPZ","behavior":"none","clipOnce":"","clipLoop":"","audio":null,"hasAudio":false}];
+var BAKED_OBJS = [{"type":"video","bytes":0,"posX":0,"posY":0,"posZ":0,"size":1,"rotX":0,"rotY":0,"rotZ":0,"flipSplat":true,"objW":0,"objH":0,"animType":"none","animSpeed":1,"splatType":"SPZ","behavior":"none","clipOnce":"","clipLoop":"","ytId":"","audio":null,"hasAudio":false}];
 var BAKED_MIND = "";
 var BAKED_PRESET = { filterMinCF: 0.001, filterBeta: 0.01, missTolerance: 20, warmupTolerance: 5 };
 function main() {
@@ -160,6 +161,66 @@ function groundShadow(w, d) {
   return m;
 }
 var animStates = [];
+var ytFound = false;
+var ytOverlays = [];
+function ytProjective(w, h, p) {
+  var src = [[0, 0], [w, 0], [0, h], [w, h]];
+  var A = [], b = [];
+  for (var i = 0; i < 4; i++) {
+    var x = src[i][0], y = src[i][1], X = p[i].x, Y = p[i].y;
+    A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]); b.push(X);
+    A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]); b.push(Y);
+  }
+  var n = 8;
+  for (var col = 0, row = 0; col < n && row < n; col++, row++) {
+    var piv = row;
+    for (var r = row + 1; r < n; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+    if (Math.abs(A[piv][col]) < 1e-12) return null;
+    var tA = A[row]; A[row] = A[piv]; A[piv] = tA;
+    var tb = b[row]; b[row] = b[piv]; b[piv] = tb;
+    for (var r2 = 0; r2 < n; r2++) {
+      if (r2 === row) continue;
+      var f = A[r2][col] / A[row][col];
+      for (var c = col; c < n; c++) A[r2][c] -= f * A[row][c];
+      b[r2] -= f * b[row];
+    }
+  }
+  var sol = [];
+  for (var i2 = 0; i2 < n; i2++) sol.push(b[i2] / A[i2][i2]);
+  return sol;
+}
+function ytMakeOverlay(o, tracker, w, h) {
+  var el = document.createElement('iframe');
+  el.className = 'ytFrame';
+  el.src = 'https://www.youtube-nocookie.com/embed/' + o.ytId + '?autoplay=1&mute=1&playsinline=1&controls=1&rel=0&loop=1&playlist=' + o.ytId;
+  el.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+  el.setAttribute('allowfullscreen', '');
+  el.style.width = '480px';
+  el.style.height = '270px';
+  el.style.display = 'none';
+  document.body.appendChild(el);
+  ytOverlays.push({ el: el, tracker: tracker, w: w, h: h, elW: 480, elH: 270 });
+}
+function ytUpdate(camera, visible) {
+  if (!camera) return;
+  var W = window.innerWidth, H = window.innerHeight;
+  ytOverlays.forEach(function (ov) {
+    if (!visible) { ov.el.style.display = 'none'; return; }
+    var cs = [[-ov.w / 2, ov.h / 2], [ov.w / 2, ov.h / 2], [-ov.w / 2, -ov.h / 2], [ov.w / 2, -ov.h / 2]];
+    var pts = [], ok = true;
+    for (var i = 0; i < 4; i++) {
+      var v = new THREE.Vector3(cs[i][0], cs[i][1], 0).applyMatrix4(ov.tracker.matrixWorld);
+      v.project(camera);
+      if (v.z > 1 || v.z < -1) { ok = false; break; }
+      pts.push({ x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H });
+    }
+    if (!ok) { ov.el.style.display = 'none'; return; }
+    var m = ytProjective(ov.elW, ov.elH, pts);
+    if (!m) { ov.el.style.display = 'none'; return; }
+    ov.el.style.display = 'block';
+    ov.el.style.transform = 'matrix3d(' + [m[0], m[3], 0, m[6], m[1], m[4], 0, m[7], 0, 0, 1, 0, m[2], m[5], 0, 1].join(',') + ')';
+  });
+}
 var sparkPromise = null;
 function getSpark() { if (!sparkPromise) { sparkPromise = import("@sparkjsdev/spark").then(function (Spark) { var sr = new Spark.SparkRenderer({ renderer: renderer }); scene.add(sr); return Spark; }); } return sparkPromise; }
 OBJS.forEach(function (o, idx) {
@@ -242,10 +303,19 @@ OBJS.forEach(function (o, idx) {
       sh.position.set(0, -sizeV.y * (o.size / maxDim) / 2, 0.002);
       holder.add(sh);
     });
+  } else if (o.type === "youtube") {
+    var aspectY = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 9 / 16;
+    var ymesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspectY), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    animG.add(ymesh);
+    ytMakeOverlay(o, ymesh, o.size, o.size * aspectY);
+    var sh = groundShadow(o.size, o.size * 0.45);
+    sh.position.set(0, -o.size * aspectY / 2 - 0.01, 0.002);
+    holder.add(sh);
+
   }
 });
-anchor.onTargetFound = function () { guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (videos.some(function (v) { return v.paused; })) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };
-anchor.onTargetLost = function () { guide.style.display = "flex"; videos.forEach(function (v) { v.pause(); }); };
+anchor.onTargetFound = function () { ytFound = true; guide.style.display = "none"; tryPlayPoster(); setTimeout(tryPlayPoster, 300); setTimeout(function () { if (videos.some(function (v) { return v.paused; })) { playBtn.textContent = "▶ タップで再生"; playBtn.style.display = "block"; } }, 1200); };
+anchor.onTargetLost = function () { ytFound = false; guide.style.display = "flex"; videos.forEach(function (v) { v.pause(); }); };
 var camChecks = 0;
 function nudgeCamera() { var v = mindarThree.video; if (!v || !v.srcObject) return false; v.style.zIndex = "-2"; if (v.paused) { var p = v.play(); if (p !== undefined) p.catch(function () {}); } return !v.paused && v.readyState >= 2; }
 var camTimer = setInterval(function () { camChecks++; if (nudgeCamera()) { clearInterval(camTimer); playBtn.style.display = "none"; return; } if (camChecks >= 7) { camStuck = true; playBtn.style.display = "block"; clearInterval(camTimer); } }, 800);
@@ -273,7 +343,7 @@ renderer.domElement.addEventListener("pointerdown", function (e) {
   rayc.setFromCamera(nd, camera);
   for (var i = 0; i < animStates.length; i++) { var s2 = animStates[i]; if ((s2.behavior || s2.audioObj) && s2.hit && rayc.intersectObject(s2.hit, true).length) { toggleBehavior(s2); break; } }
 });
-mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } } if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });
+mindarThree.start().then(function () { nudgeCamera(); var clock = new THREE.Clock(); renderer.setAnimationLoop(function () { var dt = clock.getDelta(); var t = clock.elapsedTime; animStates.forEach(function (st) { if (st.mixer) st.mixer.update(dt); if (st.on && st.audio && !st.audioStarted) { st.audioDelay -= dt; if (st.audioDelay <= 0) { st.audio.currentTime = 0; var ap2 = st.audio.play(); if (ap2 && ap2.catch) ap2.catch(function () {}); st.audioStarted = true; } } if (st.type === "spin") { st.g.rotation.y = t * 0.9 * st.speed; } else if (st.type === "float") { st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.03; } else if (st.type === "pulse") { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); } }); renderer.render(scene, camera); ytUpdate(camera, ytFound); }); }).catch(function (e) { guide.style.display = "none"; errBox.style.display = "flex"; });
 }
 if (window.__ARCFG_PROMISE) { window.__ARCFG_PROMISE.then(function () { main(); }); } else { main(); }
 </script>

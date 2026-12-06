@@ -12,6 +12,7 @@
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family: sans-serif; }
   #camerafeed { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .ytFrame { position:fixed; left:0; top:0; z-index:1000; border:0; transform-origin:0 0; background:#000; }
   #hud { position:fixed; left:0; right:0; top:0; padding:14px 16px; z-index:2000; pointer-events:none;
          color:#fff; text-align:center; }
   #status { display:inline-block; background:rgba(10,14,20,.72); border-radius:10px; padding:9px 14px;
@@ -45,9 +46,9 @@ window.__ARCFG_PROMISE = new Promise(function (res) { window.__cfgResolve = res;
 function gotConfig(d) {
   if (!d || !d.objs || !d.objs.length || window.__ARCFG) return;
   window.__ARCFG = { objs: d.objs.map(function (o) {
-    return { type: o.type, url: URL.createObjectURL(o.file), size: o.size, posX: o.posX, posY: o.posY, posZ: o.posZ,
-             rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, animType: o.animType, animSpeed: o.animSpeed, bytes: o.file.size,
-             behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
+    return { type: o.type, url: o.file ? URL.createObjectURL(o.file) : null, size: o.size, posX: o.posX, posY: o.posY, posZ: o.posZ,
+             rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, animType: o.animType, animSpeed: o.animSpeed, bytes: o.file ? o.file.size : 0,
+             ytId: o.ytId || "", objW: o.objW || 0, objH: o.objH || 0, behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
              audio: o.audioFile ? URL.createObjectURL(o.audioFile) : null };
   }) };
   window.__cfgResolve(window.__ARCFG);
@@ -81,7 +82,7 @@ try {
     return fetch(RELAY_URL + '/pkg/' + pkg + '/' + name).then(function (r) { if (!r.ok) throw new Error(name); return r.blob(); });
   }
   fetch(RELAY_URL + '/pkg/' + pkg + '/meta').then(function (r) { if (!r.ok) throw new Error('meta'); return r.json(); }).then(function (meta) {
-    var jobs = meta.objs.map(function (o) { return getBlob(o.file).then(function (b) { o.file = b; }); });
+    var jobs = meta.objs.map(function (o) { return o.file ? getBlob(o.file).then(function (b) { o.file = b; }) : Promise.resolve(); });
     meta.objs.forEach(function (o) { if (o.audio) jobs.push(getBlob(o.audio).then(function (b) { o.audioFile = b; })); });
     return Promise.all(jobs).then(function () { return meta; });
   }).then(function (meta) {
@@ -184,6 +185,65 @@ function main() {
   var sceneModule = function () {
     var placeGroup = null, yawGroup = null, reticle = null, camRef = null;
     var animStates = [], videos = [];
+    var ytOverlays = [];
+    function ytProjective(w, h, p) {
+      var src = [[0, 0], [w, 0], [0, h], [w, h]];
+      var A = [], b = [];
+      for (var i = 0; i < 4; i++) {
+        var x = src[i][0], y = src[i][1], X = p[i].x, Y = p[i].y;
+        A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]); b.push(X);
+        A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]); b.push(Y);
+      }
+      var n = 8;
+      for (var col = 0, row = 0; col < n && row < n; col++, row++) {
+        var piv = row;
+        for (var r = row + 1; r < n; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        if (Math.abs(A[piv][col]) < 1e-12) return null;
+        var tA = A[row]; A[row] = A[piv]; A[piv] = tA;
+        var tb = b[row]; b[row] = b[piv]; b[piv] = tb;
+        for (var r2 = 0; r2 < n; r2++) {
+          if (r2 === row) continue;
+          var f = A[r2][col] / A[row][col];
+          for (var c = col; c < n; c++) A[r2][c] -= f * A[row][c];
+          b[r2] -= f * b[row];
+        }
+      }
+      var sol = [];
+      for (var i2 = 0; i2 < n; i2++) sol.push(b[i2] / A[i2][i2]);
+      return sol;
+    }
+    function ytMakeOverlay(o, tracker, w, h) {
+      var el = document.createElement('iframe');
+      el.className = 'ytFrame';
+      el.src = 'https://www.youtube-nocookie.com/embed/' + o.ytId + '?autoplay=1&mute=1&playsinline=1&controls=1&rel=0&loop=1&playlist=' + o.ytId;
+      el.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+      el.setAttribute('allowfullscreen', '');
+      el.style.width = '480px';
+      el.style.height = '270px';
+      el.style.display = 'none';
+      document.body.appendChild(el);
+      ytOverlays.push({ el: el, tracker: tracker, w: w, h: h, elW: 480, elH: 270 });
+    }
+    function ytUpdate(camera, visible) {
+      if (!camera) return;
+      var W = window.innerWidth, H = window.innerHeight;
+      ytOverlays.forEach(function (ov) {
+        if (!visible) { ov.el.style.display = 'none'; return; }
+        var cs = [[-ov.w / 2, ov.h / 2], [ov.w / 2, ov.h / 2], [-ov.w / 2, -ov.h / 2], [ov.w / 2, -ov.h / 2]];
+        var pts = [], ok = true;
+        for (var i = 0; i < 4; i++) {
+          var v = new THREE.Vector3(cs[i][0], cs[i][1], 0).applyMatrix4(ov.tracker.matrixWorld);
+          v.project(camera);
+          if (v.z > 1 || v.z < -1) { ok = false; break; }
+          pts.push({ x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H });
+        }
+        if (!ok) { ov.el.style.display = 'none'; return; }
+        var m = ytProjective(ov.elW, ov.elH, pts);
+        if (!m) { ov.el.style.display = 'none'; return; }
+        ov.el.style.display = 'block';
+        ov.el.style.transform = 'matrix3d(' + [m[0], m[3], 0, m[6], m[1], m[4], 0, m[7], 0, 0, 1, 0, m[2], m[5], 0, 1].join(',') + ')';
+      });
+    }
     var startT = 0, lastNow = 0, pending = 0;
     var contentReady = false, placed = false, lastHitOk = false;
 
@@ -255,6 +315,25 @@ function main() {
         var dir = new THREE.DirectionalLight(0xffffff, 0.85);
         dir.position.set(3, 6, 2);
         scene.add(dir);
+        // Grounding shadow (simple, lightweight; decided 2026-12-05): a soft radial-gradient
+        // ellipse on the poster plane / floor just under each object. No shadow maps:
+        // video/image materials are unlit and 3DGS cannot use three.js shadows.
+        var shadowTex = null;
+        function groundShadow(w, d) {
+          if (!shadowTex) {
+            var cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;
+            var cx = cv.getContext("2d");
+            var g = cx.createRadialGradient(64, 64, 4, 64, 64, 62);
+            g.addColorStop(0, "rgba(0,0,0,0.38)");
+            g.addColorStop(0.6, "rgba(0,0,0,0.18)");
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);
+            shadowTex = new THREE.CanvasTexture(cv);
+          }
+          var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+          m.renderOrder = 1;
+          return m;
+        }
 
         reticle = new THREE.Group();
         var ring = new THREE.Mesh(
@@ -318,6 +397,12 @@ function main() {
             content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
           }
           animG.add(content);
+          if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video" || o.type === "youtube") {
+            var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);
+            sh.rotation.x = -Math.PI / 2;
+            sh.position.set(0, 0.002, 0);
+            objG.add(sh);
+          }
           var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === 'tap', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };
           animStates.push(st);
           if (o.audio) { var au = document.createElement('audio'); au.src = o.audio; au.loop = true; au.preload = 'auto'; document.body.appendChild(au); st.audio = au; }
@@ -400,6 +485,16 @@ function main() {
               content.add(mesh);
               contentDone();
             });
+          } else if (o.type === 'youtube') {
+            var yh = (o.objW > 0 && o.objH > 0) ? o.size * o.objH / o.objW : o.size * 9 / 16;
+            var ymesh = new THREE.Mesh(
+              new THREE.PlaneGeometry(o.size, yh),
+              new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+            );
+            ymesh.position.y = yh / 2;
+            content.add(ymesh);
+            ytMakeOverlay(o, ymesh, o.size, yh);
+            contentDone();
           } else {
             setStatus('このオブジェクトは平面モードでは表示できません。');
             contentDone();
@@ -432,6 +527,7 @@ function main() {
           else if (st.type === 'float') st.g.position.y = Math.sin(t * 1.8 * st.speed) * 0.05;
           else if (st.type === 'pulse') { var ps = 1 + 0.08 * Math.sin(t * 2.2 * st.speed); st.g.scale.setScalar(ps); }
         });
+        ytUpdate(camRef, placed);
         if (!reticle) return;
         var hits = XR8.XrController.hitTest(0.5, 0.5, HIT_TYPES);
         if (hits && hits.length) {
