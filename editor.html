@@ -796,6 +796,9 @@ $('#objTabs').addEventListener('click', (e) => {
   S.objFile = null; S.objURL = null; S.objW = 0; S.objH = 0; S.objBytes = null; S.ytId = '';
   S.clips = []; S.clipOnce = ''; S.clipLoop = '';
   $('#splatOpts').style.display = (S.objType === 'splat') ? 'block' : 'none';
+  $('#animOpts').style.display = (S.objType === 'anim') ? 'block' : 'none';
+  $('#objFile').multiple = (S.objType === 'anim');
+  if (S.objType === 'anim') $('#animFps').value = String(S.fps || 12);
   $('#ytOpts').style.display = (S.objType === 'youtube') ? 'block' : 'none';
   $('#objDrop').style.display = (S.objType === 'youtube') ? 'none' : '';
   $('#objFile').accept = ACCEPT[S.objType];
