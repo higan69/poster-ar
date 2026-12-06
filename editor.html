@@ -59,6 +59,7 @@
   #testClose { position:fixed; right:12px; top:12px; z-index:101; display:none; border:none; border-radius:999px; padding:10px 18px; font-size:14px; background:rgba(20,20,20,.85); color:#fff; cursor:pointer; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="importmap">
 {
   "imports": {
@@ -221,10 +222,17 @@
   <div class="row">
     <button class="act" id="testBtn" disabled>ARテスト</button>
     <button class="act ghost" id="exportBtn" disabled>書き出す（ZIP）</button>
+    <button class="act ghost" id="sendPhoneBtn" disabled>iPhoneへ送る</button>
   </div>
   <div id="progWrap">
     <div id="progBarOuter"><div id="progBar"></div></div>
     <div id="progTxt">的を作成しています…</div>
+  </div>
+  <div id="qrPanel" style="display:none; margin-top:14px; text-align:center">
+    <canvas id="qrCanvas" width="264" height="264" style="background:#fff; border:1px solid #ccc; border-radius:8px"></canvas>
+    <p class="note" id="qrUrl" style="word-break:break-all"></p>
+    <p class="note">iPhoneのカメラでQRコードを読むと、そのままARが始まります。有効時間は1時間です。</p>
+    <button class="act ghost" id="qrClose" type="button">閉じる</button>
   </div>
   <div id="status"></div>
   <p class="note" id="zipNote">書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。</p>
@@ -284,6 +292,7 @@ function refreshButtons() {
   ok = ok && !S.compiling;
   $('#testBtn').disabled = !ok;
   $('#exportBtn').disabled = !ok;
+  $('#sendPhoneBtn').disabled = !ok;
   const mn = $('#objMissingNote');
   const started = !!S.targetFile || objs.some((o, i) => ((i === cur) ? !!S.objFile : !!o.objFile));
   if (missing.length && started) {
@@ -1836,6 +1845,85 @@ $('#testBtn').addEventListener('click', async () => {
     $('#progWrap').style.display = 'none';
   }
 });
+/* ---------- iPhoneへ送る（中継経由） ---------- */
+const RELAY_URL = 'https://poster-ar-relay.higan69.workers.dev';
+function drawQR(canvas, text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const size = canvas.width;
+  const cell = Math.max(1, Math.floor(size / (n + 2)));
+  const off = Math.floor((size - cell * n) / 2);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect(off + c * cell, off + r * cell, cell, cell);
+    }
+  }
+}
+$('#qrClose').addEventListener('click', () => { $('#qrPanel').style.display = 'none'; });
+$('#sendPhoneBtn').addEventListener('click', async () => {
+  stashObj();
+  if (objs.some((o) => !o.objFile)) {
+    setStatus('オブジェクトにファイルが選ばれていません。', 'ng');
+    return;
+  }
+  if (typeof qrcode !== 'function') {
+    setStatus('QRコードの部品を読み込めませんでした。通信環境を確認して、ページを読み直してください。', 'ng');
+    return;
+  }
+  try {
+    setStatus('iPhoneへ送る準備をしています…');
+    const fd = new FormData();
+    let meta;
+    let viewerName;
+    if (S.mode === 'plane') {
+      meta = {
+        mode: 'plane',
+        objs: objs.map((o, i) => {
+          const c = objCfg(o, 'plane');
+          return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, file: 'obj' + i, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
+        })
+      };
+      viewerName = 'plane-viewer.html';
+    } else {
+      const mind = await ensureMind();
+      meta = {
+        mode: 'image',
+        preset: PRESETS[$('#stability').value],
+        objs: objs.map((o, i) => {
+          const c = objCfg(o, 'image');
+          return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, file: 'obj' + i, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
+        })
+      };
+      fd.append('mind', mind, 'targets.mind');
+      if (S.targetFile) fd.append('target', S.targetFile, S.targetFile.name || 'target');
+      viewerName = 'image-viewer.html';
+    }
+    objs.forEach((o, i) => {
+      fd.append('obj' + i, o.objFile, o.objFile.name || ('obj' + i));
+      if (o.behavior === 'tap' && o.audioFile) fd.append('audio' + i, o.audioFile, o.audioFile.name || ('audio' + i));
+    });
+    fd.append('meta', JSON.stringify(meta));
+    setStatus('中継サーバーへ送っています…（ファイルが大きいと時間がかかります）');
+    const res = await fetch(RELAY_URL + '/pkg', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error('relay status ' + res.status);
+    const data = await res.json();
+    const url = new URL(viewerName, location.href);
+    url.search = '?pkg=' + data.id;
+    $('#qrPanel').style.display = 'block';
+    drawQR($('#qrCanvas'), url.href);
+    $('#qrUrl').textContent = url.href;
+    setStatus('QRコードを表示しました。iPhoneのカメラで読み取ってください（有効時間は1時間）。', 'ok');
+  } catch (e) {
+    setStatus('iPhoneへ送れませんでした。中継サーバー（WorkerとKV）の設定が済んでいるか確認してください。', 'ng');
+  }
+});
+
 $('#testClose').addEventListener('click', () => {
   $('#testFrame').srcdoc = '';
   $('#testOverlay').style.display = 'none';

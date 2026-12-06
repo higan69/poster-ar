@@ -71,10 +71,31 @@ try {
     if (bc) { try { bc.postMessage({ type: 'image-viewer-ready' }); } catch (e) {} }
   }, 2000);
   setTimeout(function () {
-    if (!window.__AR_MIND && h) h.textContent = 'エディタから開いてください。このページ単独では使えません。';
+    if (!window.__AR_MIND && h && location.search.indexOf('pkg=') < 0) h.textContent = 'エディタから開いてください。このページ単独では使えません。';
   }, 20000);
   if (window.opener) { try { window.opener.postMessage({ type: 'image-viewer-ready' }, location.origin); } catch (e) {} }
   if (bc) { try { bc.postMessage({ type: 'image-viewer-ready' }); } catch (e) {} }
+})();
+(function () {
+  var RELAY_URL = 'https://poster-ar-relay.higan69.workers.dev';
+  var pkg = new URLSearchParams(location.search).get('pkg');
+  if (!pkg) return;
+  var h = document.querySelector('#hint');
+  if (h) h.textContent = 'テストデータを読み込んでいます…';
+  function getBlob(name) {
+    return fetch(RELAY_URL + '/pkg/' + pkg + '/' + name).then(function (r) { if (!r.ok) throw new Error(name); return r.blob(); });
+  }
+  fetch(RELAY_URL + '/pkg/' + pkg + '/meta').then(function (r) { if (!r.ok) throw new Error('meta'); return r.json(); }).then(function (meta) {
+    var jobs = meta.objs.map(function (o) { return getBlob(o.file).then(function (b) { o.file = b; }); });
+    jobs.push(getBlob('mind').then(function (b) { meta.__mind = b; }));
+    if (meta.files && meta.files.indexOf('target') >= 0) jobs.push(getBlob('target').then(function (b) { meta.__target = b; }));
+    meta.objs.forEach(function (o) { if (o.audio) jobs.push(getBlob(o.audio).then(function (b) { o.audioFile = b; })); });
+    return Promise.all(jobs).then(function () { return meta; });
+  }).then(function (meta) {
+    gotConfig({ mind: meta.__mind, targetFile: meta.__target || null, preset: meta.preset || null, objs: meta.objs });
+  }).catch(function () {
+    if (h) h.textContent = 'テストデータを読み込めませんでした。期限切れ（1時間）の可能性があります。エディタから送り直してください。';
+  });
 })();
 </script>
 <script type="module">

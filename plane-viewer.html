@@ -66,10 +66,29 @@ try {
   var st = document.getElementById('status');
   if (st) st.textContent = 'エディタと接続しています…';
   setTimeout(function () {
-    if (!window.__ARCFG && st) st.textContent = 'エディタから開いてください。このページ単独では使えません。';
+    if (!window.__ARCFG && st && location.search.indexOf('pkg=') < 0) st.textContent = 'エディタから開いてください。このページ単独では使えません。';
   }, 15000);
   if (window.opener) { try { window.opener.postMessage({ type: 'plane-viewer-ready' }, location.origin); } catch (e) {} }
   if (bc) { try { bc.postMessage({ type: 'plane-viewer-ready' }); } catch (e) {} }
+})();
+(function () {
+  var RELAY_URL = 'https://poster-ar-relay.higan69.workers.dev';
+  var pkg = new URLSearchParams(location.search).get('pkg');
+  if (!pkg) return;
+  var st = document.getElementById('status');
+  if (st) st.textContent = 'テストデータを読み込んでいます…';
+  function getBlob(name) {
+    return fetch(RELAY_URL + '/pkg/' + pkg + '/' + name).then(function (r) { if (!r.ok) throw new Error(name); return r.blob(); });
+  }
+  fetch(RELAY_URL + '/pkg/' + pkg + '/meta').then(function (r) { if (!r.ok) throw new Error('meta'); return r.json(); }).then(function (meta) {
+    var jobs = meta.objs.map(function (o) { return getBlob(o.file).then(function (b) { o.file = b; }); });
+    meta.objs.forEach(function (o) { if (o.audio) jobs.push(getBlob(o.audio).then(function (b) { o.audioFile = b; })); });
+    return Promise.all(jobs).then(function () { return meta; });
+  }).then(function (meta) {
+    gotConfig({ objs: meta.objs });
+  }).catch(function () {
+    if (st) st.textContent = 'テストデータを読み込めませんでした。期限切れ（1時間）の可能性があります。エディタから送り直してください。';
+  });
 })();
 </script>
 <script>
@@ -236,25 +255,6 @@ function main() {
         var dir = new THREE.DirectionalLight(0xffffff, 0.85);
         dir.position.set(3, 6, 2);
         scene.add(dir);
-        // Grounding shadow (simple, lightweight; decided 2026-12-05): a soft radial-gradient
-        // ellipse on the poster plane / floor just under each object. No shadow maps:
-        // video/image materials are unlit and 3DGS cannot use three.js shadows.
-        var shadowTex = null;
-        function groundShadow(w, d) {
-          if (!shadowTex) {
-            var cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;
-            var cx = cv.getContext("2d");
-            var g = cx.createRadialGradient(64, 64, 4, 64, 64, 62);
-            g.addColorStop(0, "rgba(0,0,0,0.38)");
-            g.addColorStop(0.6, "rgba(0,0,0,0.18)");
-            g.addColorStop(1, "rgba(0,0,0,0)");
-            cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);
-            shadowTex = new THREE.CanvasTexture(cv);
-          }
-          var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-          m.renderOrder = 1;
-          return m;
-        }
 
         reticle = new THREE.Group();
         var ring = new THREE.Mesh(
@@ -318,12 +318,6 @@ function main() {
             content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
           }
           animG.add(content);
-          if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video") {
-            var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);
-            sh.rotation.x = -Math.PI / 2;
-            sh.position.set(0, 0.002, 0);
-            objG.add(sh);
-          }
           var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === 'tap', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };
           animStates.push(st);
           if (o.audio) { var au = document.createElement('audio'); au.src = o.audio; au.loop = true; au.preload = 'auto'; document.body.appendChild(au); st.audio = au; }
