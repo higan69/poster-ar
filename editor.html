@@ -870,7 +870,7 @@ function updatePreview() {
   if (!objHas(S, true)) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
   wrap.style.display = 'block';
   $('#pvNote').style.display = 'block';
-  const pvKey = (S.objURL || '') + '|' + S.objType;
+  const pvKey = (S.objURL || '') + '|' + S.objType + '|' + ((S.objType === 'anim' && objs[cur] && objs[cur].frames && objs[cur].frames.length) ? objs[cur].frames[0].url : '') + '|' + ((S.objType === 'psd' && objs[cur] && objs[cur].layers && objs[cur].layers.length) ? (objs[cur].layers[0].url + ':' + objs[cur].layers.length) : '');
   if (obj.dataset.key !== pvKey) {
     obj.dataset.key = pvKey;
     obj.innerHTML = '';
