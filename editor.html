@@ -174,7 +174,7 @@
   <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><input type="number" class="numin" id="posYVal" data-for="posY" step="0.01" value="0.00"></div>
   <div class="ctl"><span id="posZLabel">高さ（浮かせる）</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><input type="number" class="numin" id="posZVal" data-for="posZ" step="0.01" value="0.00"></div>
   <div class="ctl" id="psdRow" style="display:none"><span>レイヤー間隔</span><input type="range" id="psdSpacing" min="0" max="0.15" step="0.005" value="0.02"><input type="number" class="numin" id="psdSpacingVal" data-for="psdSpacing" step="0.005" value="0.02"></div>
-  <div class="ctl" id="psdRevRow" style="display:none"><span>重なりを逆にする</span><input type="checkbox" id="psdRev"></div>
+  <p class="note" id="psdNote" style="display:none;margin:2px 0 0">PSDのレイヤーはひとまとまりです。位置・サイズ・向き・アニメーションは全レイヤー共通で、レイヤーごとに変えられるのは間隔だけです。</p>
 
   <div class="ctlgroup">サイズ</div>
   <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><input type="number" class="numin" id="sizeVal" data-for="size" step="0.05" value="1.00"></div>
@@ -353,6 +353,21 @@ function stashObj() {
   o.behavior = S.behavior; o.clipOnce = S.clipOnce; o.clipLoop = S.clipLoop; o.clips = S.clips;
   o.audioFile = S.audioFile; o.audioURL = S.audioURL;
   o.ui[S.mode] = snapUI();
+  syncPsdGroup(o);
+}
+let psdBusy = false;
+const PSD_SHARED = ['posX', 'posY', 'size', 'rotX', 'rotY', 'rotZ', 'animType', 'animSpeed'];
+function syncPsdGroup(src) {
+  if (psdBusy || !src || !src.psd) return;
+  psdBusy = true;
+  try {
+    objs.forEach((o) => {
+      if (o !== src && o.psd && o.psd.group === src.psd.group) {
+        ['image', 'plane'].forEach((mode) => { PSD_SHARED.forEach((k) => { o.ui[mode][k] = src.ui[mode][k]; }); });
+      }
+    });
+    applyPsdSpacing(src.psd.group);
+  } finally { psdBusy = false; }
 }
 function objCfg(o, mode) {
   const ui = o.ui[mode];
@@ -637,12 +652,11 @@ function syncPsdUI() {
   const o = objs[cur];
   const has = !!(o && o.psd);
   $('#psdRow').style.display = has ? 'flex' : 'none';
-  $('#psdRevRow').style.display = has ? 'flex' : 'none';
+  $('#psdNote').style.display = has ? 'block' : 'none';
   if (has) {
     const v = S.psdSpacing[o.psd.group] != null ? S.psdSpacing[o.psd.group] : 0.02;
     $('#psdSpacing').value = v;
     setValText('psdSpacing', $('#psdSpacing').value);
-    $('#psdRev').checked = !!S.psdRev[o.psd.group];
   }
 }
 function applyPsdSpacing(group) {
@@ -653,8 +667,16 @@ function applyPsdSpacing(group) {
   const rev = !!S.psdRev[group];
   const n = members.length;
   stashObj();
+  const anchor = (objs[cur] && objs[cur].psd && objs[cur].psd.group === group) ? objs[cur] : null;
   ['image', 'plane'].forEach((mode) => {
-    const base = Math.min.apply(null, members.map((o) => parseFloat(o.ui[mode].posZ) || 0));
+    let base;
+    if (anchor) {
+      const ak = members.indexOf(anchor);
+      const aEff = rev ? (n - 1 - ak) : ak;
+      base = (parseFloat(anchor.ui[mode].posZ) || 0) - aEff * sp;
+    } else {
+      base = Math.min.apply(null, members.map((o) => parseFloat(o.ui[mode].posZ) || 0));
+    }
     members.forEach((o, k) => {
       const eff = rev ? (n - 1 - k) : k;
       o.ui[mode].posZ = String(Math.round((base + eff * sp) * 1000) / 1000);
@@ -669,12 +691,6 @@ $('#psdSpacing').addEventListener('input', () => {
   if (!o || !o.psd) return;
   S.psdSpacing[o.psd.group] = parseFloat($('#psdSpacing').value);
   setValText('psdSpacing', $('#psdSpacing').value);
-  applyPsdSpacing(o.psd.group);
-});
-$('#psdRev').addEventListener('change', () => {
-  const o = objs[cur];
-  if (!o || !o.psd) return;
-  S.psdRev[o.psd.group] = $('#psdRev').checked;
   applyPsdSpacing(o.psd.group);
 });
 async function importPsd(f) {
@@ -990,12 +1006,11 @@ function drawViewport() {
   if (!is3d && curObj && curObj.psd) {
     const sibs = objs.map((o, idx) => ({ o, idx })).filter((e) => e.o.psd && e.o.psd.group === curObj.psd.group && e.idx !== cur)
       .map((e) => {
-        const ui = e.o.ui[S.mode];
-        const w2 = parseFloat(ui.size) || 1;
+        const pz = parseFloat(e.o.ui[S.mode].posZ) || 0;
         const a2 = (e.o.objW > 0 && e.o.objH > 0) ? (e.o.objH / e.o.objW) : 9 / 16;
         const cfg = plane
-          ? { ou: parseFloat(ui.posX) || 0, ov: -(parseFloat(ui.posZ) || 0), oh: parseFloat(ui.posY) || 0, ow: w2, ohgt: w2 * a2, rotX: parseFloat(ui.rotX) || 0, rotY: parseFloat(ui.rotY) || 0, rotZ: parseFloat(ui.rotZ) || 0 }
-          : { ou: parseFloat(ui.posX) || 0, ov: parseFloat(ui.posY) || 0, oh: parseFloat(ui.posZ) || 0, ow: w2, ohgt: w2 * a2, rotX: parseFloat(ui.rotX) || 0, rotY: parseFloat(ui.rotY) || 0, rotZ: parseFloat(ui.rotZ) || 0 };
+          ? { ou: st.posX, ov: -pz, oh: st.posY, ow: st.size, ohgt: st.size * a2, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ }
+          : { ou: st.posX, ov: st.posY, oh: pz, ow: st.size, ohgt: st.size * a2, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ };
         return { e, cfg };
       })
       .sort((a, b) => plane ? (b.cfg.ov - a.cfg.ov) : (a.cfg.oh - b.cfg.oh));
