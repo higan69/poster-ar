@@ -1057,7 +1057,7 @@ async function renderModelPreview(placeholder) {
     cam.position.set(c2.x + r * 0.62, c2.y + r * 0.38, c2.z + r * 1.35);
     cam.lookAt(c2);
     if (!document.body.contains(placeholder)) { renderer.dispose(); return; }
-    placeholder.replaceWith(renderer.domElement);
+    placeholder.replaceWith(renderer.domElement); renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
     if (pvModel) { if (pvModel.raf) cancelAnimationFrame(pvModel.raf); pvModel.renderer.dispose(); }
     let mixer = null;
     if (gltf.animations && gltf.animations.length) {
@@ -1150,7 +1150,7 @@ async function renderSplatPreview(placeholder) {
     cam.position.set(c2.x + r * 0.62, c2.y + r * 0.38, c2.z + r * 1.35);
     cam.lookAt(c2);
     if (!document.body.contains(placeholder)) { renderer.dispose(); return; }
-    placeholder.replaceWith(renderer.domElement);
+    placeholder.replaceWith(renderer.domElement); renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
     if (pvSplat) pvSplat.renderer.dispose();
     pvSplat = { renderer: renderer, scene: scene, camera: cam, holder: holder };
     applySplatAngles();
