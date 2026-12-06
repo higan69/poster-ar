@@ -230,7 +230,7 @@
   <div class="row">
     <button class="act" id="testBtn" disabled>ARテスト</button>
     <button class="act ghost" id="exportBtn" disabled>書き出す（ZIP）</button>
-    <button class="act ghost" id="sendPhoneBtn" disabled>iPhoneへ送る</button>
+    <button class="act ghost" id="sendPhoneBtn" disabled>スマホへ送る</button>
   </div>
   <div id="progWrap">
     <div id="progBarOuter"><div id="progBar"></div></div>
@@ -239,7 +239,7 @@
   <div id="qrPanel" style="display:none; margin-top:14px; text-align:center">
     <canvas id="qrCanvas" width="264" height="264" style="background:#fff; border:1px solid #ccc; border-radius:8px"></canvas>
     <p class="note" id="qrUrl" style="word-break:break-all"></p>
-    <p class="note">iPhoneのカメラでQRコードを読むと、そのままARが始まります。有効時間は1時間です。</p>
+    <p class="note">スマホのカメラでQRコードを読むと、そのままARが始まります。有効時間は1時間です。</p>
     <button class="act ghost" id="qrClose" type="button">閉じる</button>
   </div>
   <div id="status"></div>
@@ -2060,7 +2060,7 @@ $('#sendPhoneBtn').addEventListener('click', async () => {
     return;
   }
   try {
-    setStatus('iPhoneへ送る準備をしています…');
+    setStatus('スマホへ送る準備をしています…');
     const fd = new FormData();
     let meta;
     let viewerName;
@@ -2101,9 +2101,9 @@ $('#sendPhoneBtn').addEventListener('click', async () => {
     $('#qrPanel').style.display = 'block';
     drawQR($('#qrCanvas'), url.href);
     $('#qrUrl').textContent = url.href;
-    setStatus('QRコードを表示しました。iPhoneのカメラで読み取ってください（有効時間は1時間）。', 'ok');
+    setStatus('QRコードを表示しました。スマホのカメラで読み取ってください（有効時間は1時間）。', 'ok');
   } catch (e) {
-    setStatus('iPhoneへ送れませんでした。中継サーバー（WorkerとKV）の設定が済んでいるか確認してください。', 'ng');
+    setStatus('スマホへ送れませんでした。中継サーバー（WorkerとKV）の設定が済んでいるか確認してください。', 'ng');
   }
 });
 
