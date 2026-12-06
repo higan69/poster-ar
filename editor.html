@@ -30,7 +30,8 @@
   .tabs { display:flex; gap:8px; margin-bottom:12px; }
   .tabs button { border:1px solid var(--line); background:#fff; border-radius:999px; padding:7px 16px; font-size:13.5px; cursor:pointer; }
   .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .ctl { display:grid; grid-template-columns: 86px 1fr 64px; align-items:center; gap:10px; margin:7px 0; font-size:13px; }
+  .ctl { display:grid; grid-template-columns: 86px 1fr 78px; align-items:center; gap:10px; margin:7px 0; font-size:13px; }
+  .ctl input[type=number] { width:100%; font-size:13px; text-align:right; padding:3px 4px; border:1px solid #c8d0d8; border-radius:6px; color:#22303c; font-variant-numeric:tabular-nums; }
   .ctl input[type=range] { width:100%; accent-color:var(--accent); }
   .ctl .val { text-align:right; font-variant-numeric:tabular-nums; color:var(--sub); }
   .ctlgroup { font-size:12px; color:var(--sub); margin:14px 0 2px; letter-spacing:.06em; }
@@ -169,19 +170,19 @@
   <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。左右のずれ・前後のずれは、タップした場所を基準にオブジェクトをずらします（複数オブジェクトの並びの調整にも使えます）。置く場所はARの中でタップして決めます。3Dモデルは前後の傾き・面の回転も効きます。</p>
 
   <div class="ctlgroup">位置</div>
-  <div class="ctl"><span id="posXLabel">左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><span class="val" id="posXVal">0.00</span></div>
-  <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><span class="val" id="posYVal">0.00</span></div>
-  <div class="ctl"><span id="posZLabel">高さ（浮かせる）</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><span class="val" id="posZVal">0.00</span></div>
-  <div class="ctl" id="psdRow" style="display:none"><span>レイヤー間隔</span><input type="range" id="psdSpacing" min="0" max="0.15" step="0.005" value="0.02"><span class="val" id="psdSpacingVal">0.02</span></div>
+  <div class="ctl"><span id="posXLabel">左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><input type="number" class="numin" id="posXVal" data-for="posX" step="0.01" value="0.00"></div>
+  <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><input type="number" class="numin" id="posYVal" data-for="posY" step="0.01" value="0.00"></div>
+  <div class="ctl"><span id="posZLabel">高さ（浮かせる）</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><input type="number" class="numin" id="posZVal" data-for="posZ" step="0.01" value="0.00"></div>
+  <div class="ctl" id="psdRow" style="display:none"><span>レイヤー間隔</span><input type="range" id="psdSpacing" min="0" max="0.15" step="0.005" value="0.02"><input type="number" class="numin" id="psdSpacingVal" data-for="psdSpacing" step="0.005" value="0.02"></div>
   <div class="ctl" id="psdRevRow" style="display:none"><span>重なりを逆にする</span><input type="checkbox" id="psdRev"></div>
 
   <div class="ctlgroup">サイズ</div>
-  <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><span class="val" id="sizeVal">1.00</span></div>
+  <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><input type="number" class="numin" id="sizeVal" data-for="size" step="0.05" value="1.00"></div>
 
   <div class="ctlgroup">向き（度）</div>
-  <div class="ctl rotRow"><span>前後の傾き</span><input type="range" id="rotX" min="-180" max="180" step="1" value="0"><span class="val" id="rotXVal">0°</span></div>
-  <div class="ctl"><span>左右の振り</span><input type="range" id="rotY" min="-180" max="180" step="1" value="0"><span class="val" id="rotYVal">0°</span></div>
-  <div class="ctl rotRow"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><span class="val" id="rotZVal">0°</span></div>
+  <div class="ctl rotRow"><span>前後の傾き</span><input type="range" id="rotX" min="-180" max="180" step="1" value="0"><input type="number" class="numin" id="rotXVal" data-for="rotX" step="1" value="0"></div>
+  <div class="ctl"><span>左右の振り</span><input type="range" id="rotY" min="-180" max="180" step="1" value="0"><input type="number" class="numin" id="rotYVal" data-for="rotY" step="1" value="0"></div>
+  <div class="ctl rotRow"><span>面の回転</span><input type="range" id="rotZ" min="-180" max="180" step="1" value="0"><input type="number" class="numin" id="rotZVal" data-for="rotZ" step="1" value="0"></div>
 
   <div class="ctlgroup">アニメーション</div>
   <div class="row">
@@ -334,13 +335,13 @@ function snapUI() {
 function loadUI(u) {
   $('#posX').value = u.posX; $('#posY').value = u.posY; $('#posZ').value = u.posZ; $('#size').value = u.size;
   $('#rotX').value = u.rotX; $('#rotY').value = u.rotY; $('#rotZ').value = u.rotZ;
-  $('#posXVal').textContent = parseFloat(u.posX).toFixed(2);
-  $('#posYVal').textContent = parseFloat(u.posY).toFixed(2);
-  $('#posZVal').textContent = parseFloat(u.posZ).toFixed(2);
-  $('#sizeVal').textContent = parseFloat(u.size).toFixed(2);
-  $('#rotXVal').textContent = u.rotX + '°';
-  $('#rotYVal').textContent = u.rotY + '°';
-  $('#rotZVal').textContent = u.rotZ + '°';
+  setValText('posX', parseFloat(u.posX).toFixed(2));
+  setValText('posY', parseFloat(u.posY).toFixed(2));
+  setValText('posZ', parseFloat(u.posZ).toFixed(2));
+  setValText('size', parseFloat(u.size).toFixed(2));
+  setValText('rotX', u.rotX);
+  setValText('rotY', u.rotY);
+  setValText('rotZ', u.rotZ);
   $('#animType').value = u.animType;
   $('#animSpeed').value = u.animSpeed;
   const fs = $('#flipSplat'); if (fs) fs.checked = !!u.flipSplat;
@@ -640,7 +641,7 @@ function syncPsdUI() {
   if (has) {
     const v = S.psdSpacing[o.psd.group] != null ? S.psdSpacing[o.psd.group] : 0.02;
     $('#psdSpacing').value = v;
-    $('#psdSpacingVal').textContent = $('#psdSpacing').value;
+    setValText('psdSpacing', $('#psdSpacing').value);
     $('#psdRev').checked = !!S.psdRev[o.psd.group];
   }
 }
@@ -667,7 +668,7 @@ $('#psdSpacing').addEventListener('input', () => {
   const o = objs[cur];
   if (!o || !o.psd) return;
   S.psdSpacing[o.psd.group] = parseFloat($('#psdSpacing').value);
-  $('#psdSpacingVal').textContent = $('#psdSpacing').value;
+  setValText('psdSpacing', $('#psdSpacing').value);
   applyPsdSpacing(o.psd.group);
 });
 $('#psdRev').addEventListener('change', () => {
@@ -797,10 +798,29 @@ $('#ytApply').addEventListener('click', () => {
 
 /* ---------- sliders + 2D preview ---------- */
 const SLIDERS = ['posX', 'posY', 'posZ', 'size', 'rotX', 'rotY', 'rotZ'];
+function setValText(id, txt) {
+  const el = $('#' + id + 'Val');
+  if (!el) return;
+  if (el.tagName === 'INPUT') el.value = String(txt).replace('°', '');
+  else el.textContent = txt;
+}
+document.querySelectorAll('.numin').forEach((inp) => {
+  inp.addEventListener('change', () => {
+    const sl = $('#' + inp.dataset.for);
+    if (!sl) return;
+    let v = parseFloat(inp.value);
+    if (isNaN(v)) { sl.dispatchEvent(new Event('input')); return; }
+    const step = parseFloat(sl.step) || 1;
+    v = Math.round(v / step) * step;
+    v = Math.max(parseFloat(sl.min), Math.min(parseFloat(sl.max), v));
+    sl.value = v;
+    sl.dispatchEvent(new Event('input'));
+  });
+});
 SLIDERS.forEach((id) => {
   $('#' + id).addEventListener('input', () => {
     const v = parseFloat($('#' + id).value);
-    $('#' + id + 'Val').textContent = (id === 'size' || id.startsWith('pos')) ? v.toFixed(2) : (v + '°');
+    setValText(id, (id === 'size' || id.startsWith('pos')) ? v.toFixed(2) : v);
     updatePreview();
   });
 });
