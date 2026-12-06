@@ -932,55 +932,41 @@ function drawViewport() {
   const rot = (du, dv) => [du * cs - dv * sn, du * sn + dv * cs];
   const hw = ow / 2, hd = odep / 2;
   const corner = (du, dv, z) => { const r = rot(du, dv); return P(ou + r[0], ov + r[1], z); };
-  // ground shadow + drop line
-  const gc = P(ou, ov, 0);
-  g += '<ellipse cx="' + gc[0].toFixed(1) + '" cy="' + gc[1].toFixed(1) + '" rx="' + (ow * K * 0.52).toFixed(1) + '" ry="' + (ow * K * 0.17).toFixed(1) + '" fill="rgba(20,30,40,0.20)"/>';
-  const bc = P(ou, ov, oh);
-  if (oh > 0.004) g += '<line x1="' + gc[0].toFixed(1) + '" y1="' + gc[1].toFixed(1) + '" x2="' + bc[0].toFixed(1) + '" y2="' + bc[1].toFixed(1) + '" stroke="#2e4a73" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>';
-  // faces. Flat media: a standing plate with the full 3-axis orientation applied
-  // (rotZ in its own plane, rotX tipping around its width axis, rotY yaw) so the
-  // tilt sliders show in the drawing, mirroring the viewer's euler order.
   const rotAx = (v, ax, a) => {
-    const c = Math.cos(a), sn2 = Math.sin(a);
+    const c = Math.cos(a), s2 = Math.sin(a);
     const dot = ax[0] * v[0] + ax[1] * v[1] + ax[2] * v[2];
     return [
-      v[0] * c + (ax[1] * v[2] - ax[2] * v[1]) * sn2 + ax[0] * dot * (1 - c),
-      v[1] * c + (ax[2] * v[0] - ax[0] * v[2]) * sn2 + ax[1] * dot * (1 - c),
-      v[2] * c + (ax[0] * v[1] - ax[1] * v[0]) * sn2 + ax[2] * dot * (1 - c)
+      v[0] * c + (ax[1] * v[2] - ax[2] * v[1]) * s2 + ax[0] * dot * (1 - c),
+      v[1] * c + (ax[2] * v[0] - ax[0] * v[2]) * s2 + ax[1] * dot * (1 - c),
+      v[2] * c + (ax[0] * v[1] - ax[1] * v[0]) * s2 + ax[2] * dot * (1 - c)
     ];
   };
-  let fBL, fBR, fTR, fTL, topC;
-  let faces = '';
-  if (is3d) {
-    const fp = [corner(-hw, -hd, oh), corner(hw, -hd, oh), corner(hw, hd, oh), corner(-hw, hd, oh)];
-    faces += '<polygon points="' + pts(fp) + '" fill="rgba(255,255,255,0.30)" stroke="#5a6672" stroke-width="1.2"/>';
-    topC = P(ou, ov, oh + ohgt);
-  } else if (plane) {
-    const hh = ohgt / 2;
-    const C = [ou, ov, oh + hh];
-    let eW = [1, 0, 0], eH = [0, 0, 1], eN = [0, -1, 0];
-    const aZ = (st.rotZ || 0) * Math.PI / 180;
-    eW = rotAx(eW, eN, aZ); eH = rotAx(eH, eN, aZ);
-    const aX = (st.rotX || 0) * Math.PI / 180;
-    eH = rotAx(eH, eW, aX); eN = rotAx(eN, eW, aX);
-    const aY = (st.rotY || 0) * Math.PI / 180;
-    eW = rotAx(eW, [0, 0, 1], aY); eH = rotAx(eH, [0, 0, 1], aY); eN = rotAx(eN, [0, 0, 1], aY);
-    const at = (sw, sh) => [C[0] + eW[0] * hw * sw + eH[0] * hh * sh, C[1] + eW[1] * hw * sw + eH[1] * hh * sh, C[2] + eW[2] * hw * sw + eH[2] * hh * sh];
-    const qTL = at(-1, 1), qTR = at(1, 1), qBL = at(-1, -1), qBR = at(1, -1);
-    fTL = P(qTL[0], qTL[1], qTL[2]); fTR = P(qTR[0], qTR[1], qTR[2]);
-    fBL = P(qBL[0], qBL[1], qBL[2]); fBR = P(qBR[0], qBR[1], qBR[2]);
-    const sTR = P(qTR[0] - eN[0] * odep, qTR[1] - eN[1] * odep, qTR[2] - eN[2] * odep);
-    const sBR = P(qBR[0] - eN[0] * odep, qBR[1] - eN[1] * odep, qBR[2] - eN[2] * odep);
-    faces += '<polygon points="' + pts([fBR, sBR, sTR, fTR]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
-    faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
-    const tc = at(0, 1);
-    topC = P(tc[0], tc[1], tc[2]);
-  } else {
-    // image mode: flat media lie parallel to the poster (their true 0-degree pose);
-    // the three tilts apply on top of that, in the viewer's euler order (Rz, then Ry, then Rx)
-    const hh = ohgt / 2;
-    const C = [ou, ov, oh];
-    const aX = (st.rotX || 0) * Math.PI / 180, aY = (st.rotY || 0) * Math.PI / 180, aZ = (st.rotZ || 0) * Math.PI / 180;
+  // screen quad of a flat plate for arbitrary settings (used for the active object and for PSD sibling layers)
+  const plateQuad = (q) => {
+    const hw2 = q.ow / 2;
+    if (plane) {
+      const hh = q.ohgt / 2;
+      const C = [q.ou, q.ov, q.oh + hh];
+      let eW = [1, 0, 0], eH = [0, 0, 1], eN = [0, -1, 0];
+      const aZ = (q.rotZ || 0) * Math.PI / 180;
+      eW = rotAx(eW, eN, aZ); eH = rotAx(eH, eN, aZ);
+      const aX = (q.rotX || 0) * Math.PI / 180;
+      eH = rotAx(eH, eW, aX); eN = rotAx(eN, eW, aX);
+      const aY = (q.rotY || 0) * Math.PI / 180;
+      eW = rotAx(eW, [0, 0, 1], aY); eH = rotAx(eH, [0, 0, 1], aY); eN = rotAx(eN, [0, 0, 1], aY);
+      const at = (sw, sh) => [C[0] + eW[0] * hw2 * sw + eH[0] * hh * sh, C[1] + eW[1] * hw2 * sw + eH[1] * hh * sh, C[2] + eW[2] * hw2 * sw + eH[2] * hh * sh];
+      const qTL = at(-1, 1), qTR = at(1, 1), qBL = at(-1, -1), qBR = at(1, -1);
+      const tp = at(0, 1);
+      return {
+        fTL: P(qTL[0], qTL[1], qTL[2]), fTR: P(qTR[0], qTR[1], qTR[2]), fBL: P(qBL[0], qBL[1], qBL[2]), fBR: P(qBR[0], qBR[1], qBR[2]),
+        sTR: P(qTR[0] - eN[0] * 0.03, qTR[1] - eN[1] * 0.03, qTR[2] - eN[2] * 0.03),
+        sBR: P(qBR[0] - eN[0] * 0.03, qBR[1] - eN[1] * 0.03, qBR[2] - eN[2] * 0.03),
+        topC: P(tp[0], tp[1], tp[2])
+      };
+    }
+    const hh = q.ohgt / 2;
+    const C = [q.ou, q.ov, q.oh];
+    const aX = (q.rotX || 0) * Math.PI / 180, aY = (q.rotY || 0) * Math.PI / 180, aZ = (q.rotZ || 0) * Math.PI / 180;
     const cX = Math.cos(aX), sX = Math.sin(aX), cY = Math.cos(aY), sY = Math.sin(aY), cZ = Math.cos(aZ), sZ = Math.sin(aZ);
     const cornerF = (lx, ly, dz) => {
       let x = lx * cZ - ly * sZ, y = lx * sZ + ly * cZ, z = dz || 0;
@@ -988,11 +974,57 @@ function drawViewport() {
       const y2 = y * cX - z * sX, z3 = y * sX + z * cX; y = y2; z = z3;
       return P(C[0] + x, C[1] + y, C[2] + z);
     };
-    fTL = cornerF(-hw, hh); fTR = cornerF(hw, hh); fBL = cornerF(-hw, -hh); fBR = cornerF(hw, -hh);
-    const eTL = cornerF(-hw, hh, -0.015), eTR = cornerF(hw, hh, -0.015), eBL = cornerF(-hw, -hh, -0.015), eBR = cornerF(hw, -hh, -0.015);
-    faces += '<polygon points="' + pts([eBL, eBR, eTR, eTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+    return {
+      fTL: cornerF(-hw2, hh), fTR: cornerF(hw2, hh), fBL: cornerF(-hw2, -hh), fBR: cornerF(hw2, -hh),
+      eTL: cornerF(-hw2, hh, -0.015), eTR: cornerF(hw2, hh, -0.015), eBL: cornerF(-hw2, -hh, -0.015), eBR: cornerF(hw2, -hh, -0.015),
+      topC: P(C[0], C[1], C[2])
+    };
+  };
+  // ground shadow + drop line
+  const gc = P(ou, ov, 0);
+  g += '<ellipse cx="' + gc[0].toFixed(1) + '" cy="' + gc[1].toFixed(1) + '" rx="' + (ow * K * 0.52).toFixed(1) + '" ry="' + (ow * K * 0.17).toFixed(1) + '" fill="rgba(20,30,40,0.20)"/>';
+  const bc = P(ou, ov, oh);
+  if (oh > 0.004) g += '<line x1="' + gc[0].toFixed(1) + '" y1="' + gc[1].toFixed(1) + '" x2="' + bc[0].toFixed(1) + '" y2="' + bc[1].toFixed(1) + '" stroke="#2e4a73" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"/>';
+  // PSD sibling layers: draw the whole stack at once (ghosted); click a layer to select it
+  const curObj = objs[cur];
+  if (!is3d && curObj && curObj.psd) {
+    const sibs = objs.map((o, idx) => ({ o, idx })).filter((e) => e.o.psd && e.o.psd.group === curObj.psd.group && e.idx !== cur)
+      .map((e) => {
+        const ui = e.o.ui[S.mode];
+        const w2 = parseFloat(ui.size) || 1;
+        const a2 = (e.o.objW > 0 && e.o.objH > 0) ? (e.o.objH / e.o.objW) : 9 / 16;
+        const cfg = plane
+          ? { ou: parseFloat(ui.posX) || 0, ov: -(parseFloat(ui.posZ) || 0), oh: parseFloat(ui.posY) || 0, ow: w2, ohgt: w2 * a2, rotX: parseFloat(ui.rotX) || 0, rotY: parseFloat(ui.rotY) || 0, rotZ: parseFloat(ui.rotZ) || 0 }
+          : { ou: parseFloat(ui.posX) || 0, ov: parseFloat(ui.posY) || 0, oh: parseFloat(ui.posZ) || 0, ow: w2, ohgt: w2 * a2, rotX: parseFloat(ui.rotX) || 0, rotY: parseFloat(ui.rotY) || 0, rotZ: parseFloat(ui.rotZ) || 0 };
+        return { e, cfg };
+      })
+      .sort((a, b) => plane ? (b.cfg.ov - a.cfg.ov) : (a.cfg.oh - b.cfg.oh));
+    sibs.forEach(({ e, cfg }) => {
+      const q = plateQuad(cfg);
+      let sg = '<polygon points="' + pts([q.fBL, q.fBR, q.fTR, q.fTL]) + '" fill="#ffffff" stroke="#8a97a3" stroke-width="1"/>';
+      if (e.o.objURL) {
+        const m = [(q.fTR[0] - q.fTL[0]) / 100, (q.fTR[1] - q.fTL[1]) / 100, (q.fBL[0] - q.fTL[0]) / 100, (q.fBL[1] - q.fTL[1]) / 100, q.fTL[0], q.fTL[1]];
+        sg += '<image href="' + e.o.objURL + '" width="100" height="100" preserveAspectRatio="none" transform="matrix(' + m.map((n) => n.toFixed(2)).join(' ') + ')"/>';
+      }
+      g += '<g data-psd-sib="' + e.idx + '" opacity="0.7" style="cursor:pointer">' + sg + '</g>';
+    });
+  }
+  // active object faces
+  let fBL, fBR, fTR, fTL, topC;
+  let faces = '';
+  if (is3d) {
+    const fp = [corner(-hw, -hd, oh), corner(hw, -hd, oh), corner(hw, hd, oh), corner(-hw, hd, oh)];
+    faces += '<polygon points="' + pts(fp) + '" fill="rgba(255,255,255,0.30)" stroke="#5a6672" stroke-width="1.2"/>';
+    topC = P(ou, ov, oh + ohgt);
+  } else {
+    const q = plateQuad({ ou, ov, oh, ow, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ });
+    fTL = q.fTL; fTR = q.fTR; fBL = q.fBL; fBR = q.fBR; topC = q.topC;
+    if (plane) {
+      faces += '<polygon points="' + pts([fBR, q.sBR, q.sTR, fTR]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+    } else {
+      faces += '<polygon points="' + pts([q.eBL, q.eBR, q.eTR, q.eTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+    }
     faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
-    topC = P(C[0], C[1], C[2]);
   }
   g += '<g data-drag="move" style="cursor:grab">' + faces + '</g>';
   // height handle
@@ -1042,6 +1074,8 @@ function vpSvgPoint(e) {
 }
 
 document.addEventListener('pointerdown', (e) => {
+  const sib = e.target.closest ? e.target.closest('[data-psd-sib]') : null;
+  if (sib && $('#vpSvg') && $('#vpSvg').contains(sib)) { activateObj(parseInt(sib.dataset.psdSib, 10)); return; }
   const t = e.target.closest ? e.target.closest('[data-drag]') : null;
   if (!t || !$('#vpSvg') || !$('#vpSvg').contains(t)) return;
   const plane = S.mode === 'plane';
