@@ -34,6 +34,10 @@
   .ctl input[type=range] { width:100%; accent-color:var(--accent); }
   .ctl .val { text-align:right; font-variant-numeric:tabular-nums; color:var(--sub); }
   .ctlgroup { font-size:12px; color:var(--sub); margin:14px 0 2px; letter-spacing:.06em; }
+  #vpObj { position:absolute; left:0; top:0; transform-origin:0 0; pointer-events:none; }
+  #vpObj img, #vpObj video { display:block; width:100%; height:100%; object-fit:fill; }
+  #vpObj canvas { display:block; width:100%; height:100%; }
+  #vpObj .glbbox { border:2px solid #ffb340; color:#b97e14; background:rgba(255,179,64,.12); display:flex; align-items:center; justify-content:center; font-size:12px; width:100%; height:100%; box-sizing:border-box; }
   #pvWrap { position:relative; width:min(460px, 100%); margin:14px auto 4px; background:#edf0f2; border:1px solid #d3dade; border-radius:8px; overflow:hidden; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   button.act { border:none; border-radius:9px; padding:11px 22px; font-size:14.5px; cursor:pointer; background:var(--accent); color:#fff; }
@@ -209,6 +213,7 @@
 
   <div id="pvWrap" style="display:none">
     <svg id="vpSvg" viewBox="0 0 460 330" style="display:block; width:100%; height:auto; touch-action:none; user-select:none; -webkit-user-select:none"></svg>
+    <div id="vpObj"></div>
   </div>
   <p class="note" id="pvNote" style="display:none">見取り図です。灰色の面が認識用画像で、ドラッグで移動、上の丸（↕）で高さが変えられます。</p>
 </section>
@@ -800,18 +805,48 @@ SLIDERS.forEach((id) => {
 $('#stability').addEventListener('change', updatePreview);
 $('#animType').addEventListener('change', updatePreview);
 $('#animSpeed').addEventListener('change', updatePreview);
-$('#flipSplat').addEventListener('change', updatePreview);
+$('#flipSplat').addEventListener('change', () => { const o = $('#vpObj'); if (o) o.dataset.key = ''; updatePreview(); });
 
 function updatePreview() {
-  const wrap = $('#pvWrap');
+  const wrap = $('#pvWrap'), obj = $('#vpObj');
   const plane = S.mode === 'plane';
   if (!S.targetURL && !plane) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
-  if (!objHas(S, true) && plane) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
-  if (plane && !objHas(S, true)) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
-  if (!plane && !objHas(S, true)) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
+  if (!objHas(S, true)) { wrap.style.display = 'none'; $('#pvNote').style.display = 'none'; return; }
   wrap.style.display = 'block';
   $('#pvNote').style.display = 'block';
+  const pvKey = (S.objURL || '') + '|' + S.objType;
+  if (obj.dataset.key !== pvKey) {
+    obj.dataset.key = pvKey;
+    obj.innerHTML = '';
+    if (pvModel) { if (pvModel.raf) cancelAnimationFrame(pvModel.raf); pvModel.renderer.dispose(); pvModel = null; }
+    if (pvSplat) { pvSplat.renderer.dispose(); pvSplat = null; }
+    if (S.objFile && S.objType === 'video') {
+      const v = document.createElement('video');
+      v.src = S.objURL; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
+      obj.appendChild(v);
+    } else if ((S.objFile && S.objType === 'image') || (S.objType === 'youtube' && S.ytId)) {
+      const im = document.createElement('img');
+      im.src = S.objURL;
+      obj.appendChild(im);
+    } else if (S.objFile && S.objType === 'splat') {
+      const d = document.createElement('div');
+      d.className = 'glbbox'; d.textContent = '3DGS（読み込み中）';
+      obj.appendChild(d);
+      renderSplatPreview(d);
+    } else if (S.objFile && S.objType === 'model') {
+      const d = document.createElement('div');
+      d.className = 'glbbox'; d.textContent = '3Dモデル（読み込み中）';
+      obj.appendChild(d);
+      renderModelPreview(d);
+    } else if (S.objFile && S.objType === 'audio') {
+      const d = document.createElement('div');
+      d.textContent = '音声オブジェクト';
+      d.style.cssText = 'position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:700; color:#173a5e; background:rgba(255,255,255,.75);';
+      obj.appendChild(d);
+    }
+  }
   drawViewport();
+  if (S.objType === 'model' || S.objType === 'splat') { applyModelAngles(); applySplatAngles(); }
 }
 
 /* ---------- position viewport: isometric floor after the user's sketch ----------
@@ -821,29 +856,6 @@ function updatePreview() {
    The sliders below stay the numeric fields (3D-software convention). */
 let vpDrag = null;
 let vpVideoThumb = { key: '', url: '' };
-
-function vpThumb() {
-  if (S.objType === 'image' || S.objType === 'youtube') return S.objURL || '';
-  if (S.objType === 'video') {
-    if (vpVideoThumb.key === S.objURL) return vpVideoThumb.url;
-    vpVideoThumb = { key: S.objURL, url: '' };
-    try {
-      const v = document.createElement('video');
-      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = S.objURL;
-      v.addEventListener('loadeddata', () => {
-        try {
-          const cv = document.createElement('canvas');
-          cv.width = v.videoWidth || 320; cv.height = v.videoHeight || 180;
-          cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
-          vpVideoThumb = { key: S.objURL, url: cv.toDataURL('image/jpeg', 0.7) };
-          updatePreview();
-        } catch (e) {}
-      });
-    } catch (e) {}
-    return '';
-  }
-  return '';
-}
 
 function vpSetSlider(id, val) {
   const el = $('#' + id);
@@ -907,21 +919,13 @@ function drawViewport() {
   const fBL = corner(-hw, -hd, oh), fBR = corner(hw, -hd, oh), fTR = corner(hw, -hd, oh + ohgt), fTL = corner(-hw, -hd, oh + ohgt);
   const rBL = corner(hw, -hd, oh), rBR = corner(hw, hd, oh), rTR = corner(hw, hd, oh + ohgt), rTL = corner(hw, -hd, oh + ohgt);
   const tBack = corner(-hw, hd, oh + ohgt);
-  const thumb = vpThumb();
   let faces = '';
-  if (is3d) faces += '<polygon points="' + pts([fTL, fTR, rTR, tBack]) + '" fill="#dfe5ea" stroke="#5a6672" stroke-width="1.2"/>';
-  faces += '<polygon points="' + pts([rBL, rBR, rTR, rTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
-  faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
-  if (thumb) {
-    const m = [(fTR[0] - fTL[0]) / 100, (fTR[1] - fTL[1]) / 100, (fBL[0] - fTL[0]) / 100, (fBL[1] - fTL[1]) / 100, fTL[0], fTL[1]];
-    faces += '<image href="' + thumb + '" width="100" height="100" preserveAspectRatio="none" transform="matrix(' + m.map((n) => n.toFixed(2)).join(' ') + ')"/>';
-    faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="none" stroke="#5a6672" stroke-width="1.4"/>';
+  if (is3d) {
+    const fp = [corner(-hw, -hd, oh), corner(hw, -hd, oh), corner(hw, hd, oh), corner(-hw, hd, oh)];
+    faces += '<polygon points="' + pts(fp) + '" fill="rgba(255,255,255,0.30)" stroke="#5a6672" stroke-width="1.2"/>';
   } else {
-    const label = S.objType === 'model' ? '3Dモデル' : S.objType === 'splat' ? '3DGS' : S.objType === 'audio' ? '音声' : S.objType === 'video' ? '動画' : '';
-    if (label) {
-      const cxp = (fBL[0] + fTR[0]) / 2, cyp = (fBL[1] + fTR[1]) / 2;
-      faces += '<text x="' + cxp.toFixed(1) + '" y="' + cyp.toFixed(1) + '" font-size="12" font-weight="700" fill="#5a6672" text-anchor="middle" dominant-baseline="middle">' + label + '</text>';
-    }
+    faces += '<polygon points="' + pts([rBL, rBR, rTR, rTL]) + '" fill="#c9d2d9" stroke="#5a6672" stroke-width="1.2"/>';
+    faces += '<polygon points="' + pts([fBL, fBR, fTR, fTL]) + '" fill="#ffffff" stroke="#5a6672" stroke-width="1.4"/>';
   }
   g += '<g data-drag="move" style="cursor:grab">' + faces + '</g>';
   // height handle
@@ -940,6 +944,28 @@ function drawViewport() {
   // caption
   g += '<text x="10" y="' + (H - 10) + '" font-size="11" fill="#7d868e">' + (plane ? '灰色：タップ位置の目安（1m四方）／ 1マス＝0.5m' : '灰色：認識用画像 ／ ドラッグで移動、上の丸で高さ') + '</text>';
   svg.innerHTML = g;
+  const objEl = $('#vpObj');
+  if (objEl) {
+    const wrapEl = $('#pvWrap');
+    const sf = wrapEl && wrapEl.clientWidth ? (wrapEl.clientWidth / 460) : 1;
+    if (is3d) {
+      const w3 = ow * K * sf * 1.3;
+      const h3 = w3 * 0.75;
+      objEl.style.transform = 'none';
+      objEl.style.width = w3.toFixed(1) + 'px';
+      objEl.style.height = h3.toFixed(1) + 'px';
+      objEl.style.left = (bc[0] * sf - w3 / 2).toFixed(1) + 'px';
+      objEl.style.top = (bc[1] * sf - h3 * 0.97).toFixed(1) + 'px';
+    } else {
+      const a = (fTR[0] - fTL[0]) * sf / 100, b = (fTR[1] - fTL[1]) * sf / 100;
+      const c = (fBL[0] - fTL[0]) * sf / 100, d = (fBL[1] - fTL[1]) * sf / 100;
+      objEl.style.width = '100px';
+      objEl.style.height = '100px';
+      objEl.style.left = '0px';
+      objEl.style.top = '0px';
+      objEl.style.transform = 'matrix(' + [a, b, c, d, fTL[0] * sf, fTL[1] * sf].map((n) => n.toFixed(2)).join(',') + ')';
+    }
+  }
 }
 
 function vpSvgPoint(e) {
@@ -986,6 +1012,222 @@ document.addEventListener('pointermove', (e) => {
   }
 });
 document.addEventListener('pointerup', () => { vpDrag = null; });
+
+/* ---------- GLB preview: render the actual model, re-rendered when angles change ---------- */
+let pvModel = null; // { renderer, scene, camera, holder }
+function applyModelAngles() {
+  if (!pvModel) return;
+  const st = settings();
+  const d = Math.PI / 180;
+  pvModel.holder.rotation.set(st.rotX * d, st.rotY * d, st.rotZ * d);
+  pvModel.renderer.render(pvModel.scene, pvModel.camera);
+}
+async function renderModelPreview(placeholder) {
+  try {
+    const THREE = await import('three');
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const gltf = await new GLTFLoader().loadAsync(S.objURL);
+    if (!document.body.contains(placeholder)) return; // preview was rebuilt meanwhile
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const sizeV = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;
+    model.position.set(-center.x, -center.y, -box.min.z);
+    const inner = new THREE.Group();
+    inner.add(model);
+    inner.scale.setScalar(1 / maxDim);
+    const holder = new THREE.Group();
+    holder.add(inner);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.8); dl.position.set(1, 2, 3); scene.add(dl);
+    const dl2 = new THREE.DirectionalLight(0xffffff, 0.5); dl2.position.set(-2, -1, 1); scene.add(dl2);
+    scene.add(holder);
+    const W = 480, H = 360;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(W, H);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const b2 = new THREE.Box3().setFromObject(inner);
+    const c2 = b2.getCenter(new THREE.Vector3());
+    const s2 = b2.getSize(new THREE.Vector3());
+    const r = Math.max(s2.x, s2.y, s2.z) || 1;
+    const cam = new THREE.PerspectiveCamera(40, W / H, 0.01, 100);
+    cam.position.set(c2.x + r * 0.62, c2.y + r * 0.38, c2.z + r * 1.35);
+    cam.lookAt(c2);
+    if (!document.body.contains(placeholder)) { renderer.dispose(); return; }
+    placeholder.replaceWith(renderer.domElement);
+    if (pvModel) { if (pvModel.raf) cancelAnimationFrame(pvModel.raf); pvModel.renderer.dispose(); }
+    let mixer = null;
+    if (gltf.animations && gltf.animations.length) {
+      mixer = new THREE.AnimationMixer(model);
+      gltf.animations.forEach((c) => mixer.clipAction(c).play());
+    }
+    pvModel = { renderer: renderer, scene: scene, camera: cam, holder: holder, inner: inner, baseScale: 1 / maxDim, mixer: mixer, raf: 0, lastT: 0, t0: 0 };
+    applyModelAngles();
+    startModelAnimLoop();
+  } catch (e) {
+    if (document.body.contains(placeholder)) placeholder.textContent = '3Dモデル（プレビュー表示できませんでした）';
+  }
+}
+
+
+function startModelAnimLoop() {
+  if (!pvModel) return;
+  const tick = () => {
+    if (!pvModel) return;
+    pvModel.raf = requestAnimationFrame(tick);
+    const st = settings();
+    const now = performance.now() / 1000;
+    if (!pvModel.t0) { pvModel.t0 = now; pvModel.lastT = now; }
+    const dt = Math.min(0.1, now - pvModel.lastT); pvModel.lastT = now;
+    const t = now - pvModel.t0;
+    if (pvModel.mixer && st.animType === 'clip') pvModel.mixer.update(dt);
+    const sp = ANIM_SPEED_NUM[st.animSpeed] || 1;
+    const inner = pvModel.inner;
+    if (inner) {
+      inner.rotation.y = st.animType === 'spin' ? t * 0.9 * sp : 0;
+      inner.position.y = st.animType === 'float' ? Math.sin(t * 1.8 * sp) * 0.05 : 0;
+      inner.scale.setScalar(pvModel.baseScale * (st.animType === 'pulse' ? 1 + 0.08 * Math.sin(t * 2.2 * sp) : 1));
+    }
+    pvModel.renderer.render(pvModel.scene, pvModel.camera);
+  };
+  tick();
+}
+
+/* ---------- 3DGS preview: Spark 2.4 + SplatMesh, centred/scaled like the GLB preview ---------- */
+let pvSplat = null; // { renderer, scene, camera, holder }
+function applySplatAngles() {
+  if (!pvSplat) return;
+  const st = settings();
+  const d = Math.PI / 180;
+  pvSplat.holder.rotation.set(st.rotX * d, st.rotY * d, st.rotZ * d);
+  pvSplat.renderer.render(pvSplat.scene, pvSplat.camera);
+  if (pvSplat.kick) pvSplat.kick();
+}
+async function renderSplatPreview(placeholder) {
+  try {
+    const THREE = await import('three');
+    const Spark = await import('@sparkjsdev/spark');
+    const bytes = S.objBytes || new Uint8Array(await S.objFile.arrayBuffer());
+    const ext = (S.objFile.name.split('.').pop() || '').toLowerCase();
+    const byExt = { ply: Spark.SplatFileType.PLY, spz: Spark.SplatFileType.SPZ, splat: Spark.SplatFileType.SPLAT, ksplat: Spark.SplatFileType.KSPLAT };
+    const fileType = (typeof Spark.getSplatFileType === 'function' ? Spark.getSplatFileType(bytes) : null) || byExt[ext];
+    if (!fileType) throw new Error('形式が判定できませんでした（.spz/.ply/.splat/.ksplat）');
+    const W = 480, H = 360;
+    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(W, H);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const scene = new THREE.Scene();
+    const spark = new Spark.SparkRenderer({ renderer: renderer });
+    scene.add(spark);
+    const splat = new Spark.SplatMesh({ fileBytes: bytes, fileType: fileType });
+    await splat.initialized;
+    const box = splat.getBoundingBox();
+    const sizeV = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(sizeV.x, sizeV.y, sizeV.z) || 1;
+    const inner = new THREE.Group();
+    inner.add(splat);
+    if (settings().flipSplat) { splat.quaternion.set(1, 0, 0, 0); splat.position.set(-center.x, center.y, box.max.z); }
+    else { splat.position.set(-center.x, -center.y, -box.min.z); }
+    inner.scale.setScalar(1 / maxDim);
+    const holder = new THREE.Group();
+    holder.add(inner);
+    scene.add(holder);
+    // Frame the camera to the splat's bounding box, like the GLB preview:
+    // a fixed camera let wide scans overflow the canvas and look cropped.
+    splat.updateMatrix();
+    inner.updateMatrix();
+    const m = new THREE.Matrix4().multiplyMatrices(inner.matrix, splat.matrix);
+    const wb = box.clone().applyMatrix4(m);
+    const c2 = wb.getCenter(new THREE.Vector3());
+    const s2 = wb.getSize(new THREE.Vector3());
+    const r = Math.max(s2.x, s2.y, s2.z) || 1;
+    const cam = new THREE.PerspectiveCamera(40, W / H, 0.01, 100);
+    cam.position.set(c2.x + r * 0.62, c2.y + r * 0.38, c2.z + r * 1.35);
+    cam.lookAt(c2);
+    if (!document.body.contains(placeholder)) { renderer.dispose(); return; }
+    placeholder.replaceWith(renderer.domElement);
+    if (pvSplat) pvSplat.renderer.dispose();
+    pvSplat = { renderer: renderer, scene: scene, camera: cam, holder: holder };
+    applySplatAngles();
+    // Spark sorts splats asynchronously in a worker, so a single one-shot render can
+    // come out empty. Re-render in a short burst after load and after angle changes,
+    // then stop so the page stays light.
+    pvSplat.burstUntil = performance.now() + 4000;
+    pvSplat.loopRunning = true;
+    const splatLoop = () => {
+      if (!document.body.contains(renderer.domElement)) { pvSplat.loopRunning = false; return; }
+      renderer.render(scene, cam);
+      if (performance.now() < pvSplat.burstUntil) requestAnimationFrame(splatLoop);
+      else pvSplat.loopRunning = false;
+    };
+    requestAnimationFrame(splatLoop);
+    pvSplat.kick = () => {
+      pvSplat.burstUntil = performance.now() + 800;
+      if (!pvSplat.loopRunning) { pvSplat.loopRunning = true; requestAnimationFrame(splatLoop); }
+    };
+  } catch (e) {
+    if (document.body.contains(placeholder)) placeholder.textContent = '3DGS（プレビュー表示できませんでした：' + (e && e.message ? e.message : '不明なエラー') + '）';
+  }
+}
+
+/* ---------- compile the .mind target (cached) ---------- */
+let compilerLoading = null;
+function loadCompiler() {
+  if (window.MINDAR && window.MINDAR.IMAGE && window.MINDAR.IMAGE.Compiler) return Promise.resolve();
+  if (!compilerLoading) {
+    compilerLoading = import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js');
+  }
+  return compilerLoading.then(() => {
+    if (!(window.MINDAR && window.MINDAR.IMAGE && window.MINDAR.IMAGE.Compiler)) {
+      throw new Error('compiler not available');
+    }
+  });
+}
+
+async function ensureMind() {
+  if (S.mindBlob && S.mindFor === S.targetFile) return S.mindBlob;
+  S.compiling = true; refreshButtons();
+  $('#progWrap').style.display = 'block';
+  $('#progBar').style.width = '0%';
+  $('#progTxt').textContent = '的を作成しています…（画像が大きいと時間がかかります）';
+  setStatus('');
+  try {
+    await loadCompiler();
+    let img = await loadImg(S.targetURL);
+    const MAXD = 1600;
+    if (Math.max(img.naturalWidth, img.naturalHeight) > MAXD) {
+      const k = MAXD / Math.max(img.naturalWidth, img.naturalHeight);
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * k);
+      cv.height = Math.round(img.naturalHeight * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+      if (blob) {
+        img = await loadImg(URL.createObjectURL(blob));
+        $('#progTxt').textContent = '大きな画像なので ' + cv.width + '×' + cv.height + ' に縮小して的を作成しています…';
+      }
+    }
+    const compiler = new window.MINDAR.IMAGE.Compiler();
+    await compiler.compileImageTargets([img], (p) => {
+      $('#progBar').style.width = Math.min(100, Math.round(p)) + '%';
+      $('#progTxt').textContent = '的を作成しています… ' + Math.round(p) + '%';
+    });
+    const data = compiler.exportData();
+    S.mindBlob = new Blob([data], { type: 'application/octet-stream' });
+    S.mindFor = S.targetFile;
+    $('#progTxt').textContent = '的ができました（' + Math.round(S.mindBlob.size / 1024) + ' KB）';
+    return S.mindBlob;
+  } finally {
+    S.compiling = false; refreshButtons();
+  }
+}
+
+/* ---------- standalone viewer generation (used for both test and export) ---------- */
 
 const THREE_SHIM_SRC = `// three.js shim for MindAR 1.2.5.
 // MindAR imports "sRGBEncoding" from three, but that name was removed
