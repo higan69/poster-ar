@@ -187,7 +187,7 @@
 <section>
   <h2><span class="no">3</span>位置・サイズ・向き</h2>
   <p class="desc">下の見取り図で見ながら調整します。見取り図のオブジェクトはドラッグで移動、上の丸（↕）で高さが変えられます。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
-  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。左右のずれ・前後のずれは、タップした場所を基準にオブジェクトをずらします（複数オブジェクトの並びの調整にも使えます）。置く場所はARの中でタップして決めます。3Dモデルは前後の傾き・面の回転も効きます。</p>
+  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。左右のずれ・前後のずれは、タップした場所を基準にオブジェクトをずらします（複数オブジェクトの並びの調整にも使えます）。置く場所はARの中でタップして決めます。前後の傾き・面の回転は、どの種類のオブジェクトにも効きます。</p>
 
   <div class="ctlgroup">位置</div>
   <div class="ctl"><span id="posXLabel">左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><input type="number" class="numin" id="posXVal" data-for="posX" step="0.01" value="0.00"></div>
@@ -478,7 +478,7 @@ $('#objAdd').addEventListener('click', () => { if (objs.length >= 6) return; obj
 $('#objDel').addEventListener('click', () => { if (objs.length <= 1) return; objs.splice(cur, 1); activateObj(Math.min(cur, objs.length - 1), true); });
 
 function syncRotRows() {
-  const show = S.mode === 'image' || (S.mode === 'plane' && S.objType === 'model');
+  const show = true;
   document.querySelectorAll('.rotRow').forEach((el) => { el.style.display = show ? '' : 'none'; });
 }
 
@@ -2029,10 +2029,8 @@ const PLANE_VIEWER_TEMPLATE =
 '          objG.add(animG);\n' +
 '          var content = new THREE.Group();\n' +
 '          content.position.y = o.posY || 0;\n' +
-'          if (o.type === \'model\') {\n' +
-'            content.rotation.x = (o.rotX || 0) * Math.PI / 180;\n' +
-'            content.rotation.z = (o.rotZ || 0) * Math.PI / 180;\n' +
-'          }\n' +
+'          content.rotation.x = (o.rotX || 0) * Math.PI / 180;\n' +
+'          content.rotation.z = (o.rotZ || 0) * Math.PI / 180;\n' +
 '          animG.add(content);\n' +
 '          if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video" || o.type === "youtube") {\n' +
 '            var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);\n' +

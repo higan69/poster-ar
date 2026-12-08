@@ -396,10 +396,8 @@ function main() {
           objG.add(animG);
           var content = new THREE.Group();
           content.position.y = o.posY || 0;
-          if (o.type === 'model') {
-            content.rotation.x = (o.rotX || 0) * Math.PI / 180;
-            content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
-          }
+          content.rotation.x = (o.rotX || 0) * Math.PI / 180;
+          content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
           animG.add(content);
           if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video" || o.type === "youtube") {
             var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);
