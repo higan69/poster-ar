@@ -47,7 +47,7 @@ function gotConfig(d) {
              rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, flipSplat: o.flipSplat, objW: o.objW, objH: o.objH,
              animType: o.animType, animSpeed: o.animSpeed, splatType: o.splatType,
              ytId: o.ytId || "", objW: o.objW || 0, objH: o.objH || 0, behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
-             frames: o.frameFiles ? o.frameFiles.map(function (f) { return URL.createObjectURL(f); }) : (o.frames || null), fps: o.fps || 12,
+             frames: o.frameFiles ? o.frameFiles.map(function (f) { return URL.createObjectURL(f); }) : (o.frames || null), fps: o.fps || 12, psdGroup: o.psdGroup || null, layerK: o.layerK || 0, layerSpacing: o.layerSpacing || 0,
              audio: o.audioFile ? URL.createObjectURL(o.audioFile) : null };
   });
   var h = document.querySelector('#hint');

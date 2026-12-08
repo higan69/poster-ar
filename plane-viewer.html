@@ -51,7 +51,7 @@ function gotConfig(d) {
     return { type: o.type, url: o.file ? URL.createObjectURL(o.file) : null, size: o.size, posX: o.posX, posY: o.posY, posZ: o.posZ,
              rotX: o.rotX, rotY: o.rotY, rotZ: o.rotZ, animType: o.animType, animSpeed: o.animSpeed, bytes: o.file ? o.file.size : 0,
              ytId: o.ytId || "", objW: o.objW || 0, objH: o.objH || 0, behavior: o.behavior, clipOnce: o.clipOnce, clipLoop: o.clipLoop,
-             frames: o.frameFiles ? o.frameFiles.map(function (f) { return URL.createObjectURL(f); }) : (o.frames || null), fps: o.fps || 12,
+             frames: o.frameFiles ? o.frameFiles.map(function (f) { return URL.createObjectURL(f); }) : (o.frames || null), fps: o.fps || 12, psdGroup: o.psdGroup || null, layerK: o.layerK || 0, layerSpacing: o.layerSpacing || 0,
              audio: o.audioFile ? URL.createObjectURL(o.audioFile) : null };
   }) };
   window.__cfgResolve(window.__ARCFG);
@@ -448,7 +448,8 @@ function main() {
                 new THREE.PlaneGeometry(o.size, h),
                 new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
               );
-              mesh.position.y = h / 2;
+              content.position.y = (o.posY || 0) + h / 2;
+              mesh.position.y = 0;
               if (o.psdGroup) mesh.position.z = (o.layerK || 0) * (o.layerSpacing || 0);
               content.add(mesh);
               contentDone();
@@ -462,7 +463,8 @@ function main() {
               new THREE.PlaneGeometry(o.size, hh2),
               new THREE.MeshBasicMaterial({ map: stex, transparent: true, side: THREE.DoubleSide })
             );
-            smesh.position.y = hh2 / 2;
+            content.position.y = (o.posY || 0) + hh2 / 2;
+            smesh.position.y = 0;
             content.add(smesh);
             var seq = { cv: scv, ctx: sctx, tex: stex, fps: o.fps || 12, cur: -1, imgs: [] };
             (o.frames || []).forEach(function (u) { var im = new Image(); im.src = u; seq.imgs.push(im); });
@@ -484,7 +486,8 @@ function main() {
               new THREE.PlaneGeometry(o.size, o.size),
               new THREE.MeshBasicMaterial({ map: atex, transparent: true, side: THREE.DoubleSide })
             );
-            amesh.position.y = o.size / 2;
+            content.position.y = (o.posY || 0) + o.size / 2;
+            amesh.position.y = 0;
             content.add(amesh);
             st.hit = amesh; st.audioObj = true;
             var au3 = document.createElement('audio'); au3.src = o.url; au3.loop = true; au3.preload = 'auto'; document.body.appendChild(au3); st.audio = au3;
@@ -507,7 +510,8 @@ function main() {
                 new THREE.PlaneGeometry(o.size, h),
                 new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
               );
-              mesh.position.y = h / 2;
+              content.position.y = (o.posY || 0) + h / 2;
+              mesh.position.y = 0;
               content.add(mesh);
               contentDone();
             });
@@ -517,7 +521,8 @@ function main() {
               new THREE.PlaneGeometry(o.size, yh),
               new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
             );
-            ymesh.position.y = yh / 2;
+            content.position.y = (o.posY || 0) + yh / 2;
+            ymesh.position.y = 0;
             content.add(ymesh);
             ytMakeOverlay(o, ymesh, o.size, yh);
             contentDone();

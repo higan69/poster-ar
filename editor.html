@@ -2088,7 +2088,8 @@ const PLANE_VIEWER_TEMPLATE =
 '                new THREE.PlaneGeometry(o.size, h),\n' +
 '                new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
 '              );\n' +
-'              mesh.position.y = h / 2;\n' +
+'              content.position.y = (o.posY || 0) + h / 2;\n' +
+'              mesh.position.y = 0;\n' +
 '              if (o.psdGroup) mesh.position.z = (o.layerK || 0) * (o.layerSpacing || 0);\n' +
 '              content.add(mesh);\n' +
 '              contentDone();\n' +
@@ -2102,7 +2103,8 @@ const PLANE_VIEWER_TEMPLATE =
 '              new THREE.PlaneGeometry(o.size, hh2),\n' +
 '              new THREE.MeshBasicMaterial({ map: stex, transparent: true, side: THREE.DoubleSide })\n' +
 '            );\n' +
-'            smesh.position.y = hh2 / 2;\n' +
+'            content.position.y = (o.posY || 0) + hh2 / 2;\n' +
+'            smesh.position.y = 0;\n' +
 '            content.add(smesh);\n' +
 '            var seq = { cv: scv, ctx: sctx, tex: stex, fps: o.fps || 12, cur: -1, imgs: [] };\n' +
 '            (o.frames || []).forEach(function (u) { var im = new Image(); im.src = u; seq.imgs.push(im); });\n' +
@@ -2124,7 +2126,8 @@ const PLANE_VIEWER_TEMPLATE =
 '              new THREE.PlaneGeometry(o.size, o.size),\n' +
 '              new THREE.MeshBasicMaterial({ map: atex, transparent: true, side: THREE.DoubleSide })\n' +
 '            );\n' +
-'            amesh.position.y = o.size / 2;\n' +
+'            content.position.y = (o.posY || 0) + o.size / 2;\n' +
+'            amesh.position.y = 0;\n' +
 '            content.add(amesh);\n' +
 '            st.hit = amesh; st.audioObj = true;\n' +
 '            var au3 = document.createElement(\'audio\'); au3.src = o.url; au3.loop = true; au3.preload = \'auto\'; document.body.appendChild(au3); st.audio = au3;\n' +
@@ -2147,7 +2150,8 @@ const PLANE_VIEWER_TEMPLATE =
 '                new THREE.PlaneGeometry(o.size, h),\n' +
 '                new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
 '              );\n' +
-'              mesh.position.y = h / 2;\n' +
+'              content.position.y = (o.posY || 0) + h / 2;\n' +
+'              mesh.position.y = 0;\n' +
 '              content.add(mesh);\n' +
 '              contentDone();\n' +
 '            });\n' +
@@ -2157,7 +2161,8 @@ const PLANE_VIEWER_TEMPLATE =
 '              new THREE.PlaneGeometry(o.size, yh),\n' +
 '              new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })\n' +
 '            );\n' +
-'            ymesh.position.y = yh / 2;\n' +
+'            content.position.y = (o.posY || 0) + yh / 2;\n' +
+'            ymesh.position.y = 0;\n' +
 '            content.add(ymesh);\n' +
 '            ytMakeOverlay(o, ymesh, o.size, yh);\n' +
 '            contentDone();\n' +
