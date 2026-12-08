@@ -387,26 +387,34 @@ function main() {
         });
 
         setStatus('オブジェクトを読み込んでいます…');
+        var psdGroups = {};
         OBJS.forEach(function (o) {
-          var objG = new THREE.Group();
-          objG.position.set(o.posX || 0, 0, o.posZ || 0);
-          objG.rotation.y = (o.rotY || 0) * Math.PI / 180;
-          yawGroup.add(objG);
-          var animG = new THREE.Group();
-          objG.add(animG);
-          var content = new THREE.Group();
-          content.position.y = o.posY || 0;
-          content.rotation.x = (o.rotX || 0) * Math.PI / 180;
-          content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
-          animG.add(content);
-          if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video" || o.type === "youtube") {
-            var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);
-            sh.rotation.x = -Math.PI / 2;
-            sh.position.set(0, 0.002, 0);
-            objG.add(sh);
+          var objG, animG, content, st, isPsdLayer = false;
+          if (o.psdGroup && psdGroups[o.psdGroup]) {
+            var pg = psdGroups[o.psdGroup];
+            objG = pg.objG; animG = pg.animG; content = pg.content; st = pg.st; isPsdLayer = true;
+          } else {
+            objG = new THREE.Group();
+            objG.position.set(o.posX || 0, 0, o.posZ || 0);
+            objG.rotation.y = (o.rotY || 0) * Math.PI / 180;
+            yawGroup.add(objG);
+            animG = new THREE.Group();
+            objG.add(animG);
+            content = new THREE.Group();
+            content.position.y = o.posY || 0;
+            content.rotation.x = (o.rotX || 0) * Math.PI / 180;
+            content.rotation.z = (o.rotZ || 0) * Math.PI / 180;
+            animG.add(content);
+            if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video" || o.type === "youtube") {
+              var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);
+              sh.rotation.x = -Math.PI / 2;
+              sh.position.set(0, 0.002, 0);
+              objG.add(sh);
+            }
+            st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === 'tap', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };
+            animStates.push(st);
+            if (o.psdGroup) psdGroups[o.psdGroup] = { objG: objG, animG: animG, content: content, st: st };
           }
-          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === 'tap', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };
-          animStates.push(st);
           if (o.audio) { var au = document.createElement('audio'); au.src = o.audio; au.loop = true; au.preload = 'auto'; document.body.appendChild(au); st.audio = au; }
           pending++;
           if (o.type === 'model') {
@@ -441,6 +449,7 @@ function main() {
                 new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
               );
               mesh.position.y = h / 2;
+              if (o.psdGroup) mesh.position.z = (o.layerK || 0) * (o.layerSpacing || 0);
               content.add(mesh);
               contentDone();
             }, undefined, function () { setStatus('オブジェクトの読み込みに失敗しました。'); contentDone(); });

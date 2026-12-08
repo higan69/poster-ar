@@ -105,7 +105,7 @@ try {
 import * as THREE from 'three';
 import { MindARThree } from 'mindar-image-three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-var BAKED_OBJS = [{"type":"video","bytes":0,"posX":0,"posY":0,"posZ":0,"size":1,"rotX":0,"rotY":0,"rotZ":0,"flipSplat":true,"objW":0,"objH":0,"animType":"none","animSpeed":1,"splatType":"SPZ","behavior":"none","clipOnce":"","clipLoop":"","ytId":"","audio":null,"hasAudio":false,"fps":12}];
+var BAKED_OBJS = [{"type":"video","bytes":0,"posX":0,"posY":0,"posZ":0,"size":1,"rotX":0,"rotY":0,"rotZ":0,"flipSplat":true,"objW":0,"objH":0,"animType":"none","animSpeed":1,"splatType":"SPZ","behavior":"none","clipOnce":"","clipLoop":"","ytId":"","audio":null,"hasAudio":false,"fps":12,"psdGroup":null,"layerK":0,"layerSpacing":0}];
 var BAKED_MIND = "";
 var BAKED_PRESET = { filterMinCF: 0.001, filterBeta: 0.01, missTolerance: 20, warmupTolerance: 5 };
 function main() {
@@ -225,15 +225,23 @@ function ytUpdate(camera, visible) {
 }
 var sparkPromise = null;
 function getSpark() { if (!sparkPromise) { sparkPromise = import("@sparkjsdev/spark").then(function (Spark) { var sr = new Spark.SparkRenderer({ renderer: renderer }); scene.add(sr); return Spark; }); } return sparkPromise; }
+var psdGroups = {};
 OBJS.forEach(function (o, idx) {
-  var holder = new THREE.Group();
-  holder.position.set(o.posX, o.posY, o.posZ);
-  holder.rotation.set(THREE.MathUtils.degToRad(o.rotX), THREE.MathUtils.degToRad(o.rotY), THREE.MathUtils.degToRad(o.rotZ));
-  anchor.group.add(holder);
-  var animG = new THREE.Group();
-  holder.add(animG);
-  var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === "tap", on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: o._au || null };
-  animStates.push(st);
+  var holder, animG, st, isPsdLayer = false;
+  if (o.psdGroup && psdGroups[o.psdGroup]) {
+    var pg = psdGroups[o.psdGroup];
+    holder = pg.holder; animG = pg.animG; st = pg.st; isPsdLayer = true;
+  } else {
+    holder = new THREE.Group();
+    holder.position.set(o.posX, o.posY, o.posZ);
+    holder.rotation.set(THREE.MathUtils.degToRad(o.rotX), THREE.MathUtils.degToRad(o.rotY), THREE.MathUtils.degToRad(o.rotZ));
+    anchor.group.add(holder);
+    animG = new THREE.Group();
+    holder.add(animG);
+    st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === "tap", on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: o._au || null };
+    animStates.push(st);
+    if (o.psdGroup) psdGroups[o.psdGroup] = { holder: holder, animG: animG, st: st };
+  }
   if (o.type === "splat") {
     getSpark().then(async function (Spark) {
       var splat = new Spark.SplatMesh({ url: o.url, fileType: Spark.SplatFileType[o.splatType] });
@@ -259,10 +267,9 @@ OBJS.forEach(function (o, idx) {
     tex.colorSpace = THREE.SRGBColorSpace;
     var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;
     var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: o.type === "image" }));
+    if (o.psdGroup) mesh.position.z = (o.layerK || 0) * (o.layerSpacing || 0);
     animG.add(mesh);
-    var sh = groundShadow(o.size, o.size * 0.45);
-    sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002);
-    holder.add(sh);
+    if (!isPsdLayer) { var sh = groundShadow(o.size, o.size * 0.45); sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002); holder.add(sh); }
   } else if (o.type === "anim") {
     var scv = document.createElement("canvas"); scv.width = o.objW || 256; scv.height = o.objH || 256;
     var sctx = scv.getContext("2d");

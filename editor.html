@@ -383,9 +383,7 @@ function flatObjs() {
       const sp = S.psdSpacing[o.psd.group] != null ? S.psdSpacing[o.psd.group] : 0.02;
       o.layers.forEach((L, k) => {
         const ui = { image: Object.assign({}, o.ui.image), plane: Object.assign({}, o.ui.plane) };
-        ui.image.posZ = String(Math.round(((parseFloat(o.ui.image.posZ) || 0) + k * sp) * 1000) / 1000);
-        ui.plane.posZ = String(Math.round(((parseFloat(o.ui.plane.posZ) || 0) + k * sp) * 1000) / 1000);
-        out.push({ objType: 'image', objFile: L.file, objURL: L.url, objW: o.objW, objH: o.objH, objBytes: null, ytId: '', behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, psd: null, layers: null, psdName: '', ui });
+        out.push({ objType: 'image', objFile: L.file, objURL: L.url, objW: o.objW, objH: o.objH, objBytes: null, ytId: '', behavior: 'none', clipOnce: '', clipLoop: '', clips: [], audioFile: null, audioURL: null, psd: null, layers: null, psdName: '', psdGroup: o.psd.group, layerK: k, layerSpacing: sp, ui });
       });
     } else out.push(o);
   });
@@ -403,7 +401,8 @@ function objCfg(o, mode) {
     animType: ui.animType, animSpeed: ANIM_SPEED_NUM[ui.animSpeed] || 1,
     splatType: ({ ply: 'PLY', spz: 'SPZ', splat: 'SPLAT', ksplat: 'KSPLAT' })[ext] || 'SPZ',
     behavior: o.behavior || 'none', clipOnce: o.clipOnce || '', clipLoop: o.clipLoop || '',
-    ytId: o.ytId || '', audio: null, hasAudio: !!o.audioFile, fps: o.fps || 12
+    ytId: o.ytId || '', audio: null, hasAudio: !!o.audioFile, fps: o.fps || 12,
+    psdGroup: o.psdGroup || null, layerK: o.layerK || 0, layerSpacing: o.layerSpacing || 0
   };
 }
 function syncObjPanel() {
@@ -1013,6 +1012,7 @@ function drawViewport() {
       eH = rotAx(eH, eW, aX); eN = rotAx(eN, eW, aX);
       const aY = (q.rotY || 0) * Math.PI / 180;
       eW = rotAx(eW, [0, 0, 1], aY); eH = rotAx(eH, [0, 0, 1], aY); eN = rotAx(eN, [0, 0, 1], aY);
+      if (q.dz) { C[0] += eN[0] * q.dz; C[1] += eN[1] * q.dz; C[2] += eN[2] * q.dz; }
       const at = (sw, sh) => [C[0] + eW[0] * hw2 * sw + eH[0] * hh * sh, C[1] + eW[1] * hw2 * sw + eH[1] * hh * sh, C[2] + eW[2] * hw2 * sw + eH[2] * hh * sh];
       const qTL = at(-1, 1), qTR = at(1, 1), qBL = at(-1, -1), qBR = at(1, -1);
       const tp = at(0, 1);
@@ -1033,10 +1033,11 @@ function drawViewport() {
       const y2 = y * cX - z * sX, z3 = y * sX + z * cX; y = y2; z = z3;
       return P(C[0] + x, C[1] + y, C[2] + z);
     };
+    const dz = q.dz || 0;
     return {
-      fTL: cornerF(-hw2, hh), fTR: cornerF(hw2, hh), fBL: cornerF(-hw2, -hh), fBR: cornerF(hw2, -hh),
-      eTL: cornerF(-hw2, hh, -0.015), eTR: cornerF(hw2, hh, -0.015), eBL: cornerF(-hw2, -hh, -0.015), eBR: cornerF(hw2, -hh, -0.015),
-      topC: P(C[0], C[1], C[2])
+      fTL: cornerF(-hw2, hh, dz), fTR: cornerF(hw2, hh, dz), fBL: cornerF(-hw2, -hh, dz), fBR: cornerF(hw2, -hh, dz),
+      eTL: cornerF(-hw2, hh, dz - 0.015), eTR: cornerF(hw2, hh, dz - 0.015), eBL: cornerF(-hw2, -hh, dz - 0.015), eBR: cornerF(hw2, -hh, dz - 0.015),
+      topC: cornerF(0, 0, dz)
     };
   };
   // ground shadow + drop line
@@ -1051,10 +1052,9 @@ function drawViewport() {
   if (psdObj && psdObj.layers && psdObj.layers.length) {
     const sp = S.psdSpacing[psdObj.psd.group] != null ? S.psdSpacing[psdObj.psd.group] : 0.02;
     psdObj.layers.forEach((L, k) => {
-      const pz = st.posZ + k * sp;
       const cfg = plane
-        ? { ou: st.posX, ov: -pz, oh: st.posY, ow: st.size, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ }
-        : { ou: st.posX, ov: st.posY, oh: pz, ow: st.size, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ };
+        ? { ou: st.posX, ov: -st.posZ, oh: st.posY, ow: st.size, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, dz: k * sp }
+        : { ou: st.posX, ov: st.posY, oh: st.posZ, ow: st.size, ohgt, rotX: st.rotX, rotY: st.rotY, rotZ: st.rotZ, dz: k * sp };
       const q = plateQuad(cfg);
       faces += '<polygon points="' + pts([q.fBL, q.fBR, q.fTR, q.fTL]) + '" fill="none" stroke="#5a6672" stroke-width="1.2"/>';
       if (L.url) {
@@ -1544,15 +1544,23 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
 '}\n' +
 'var sparkPromise = null;\n' +
 'function getSpark() { if (!sparkPromise) { sparkPromise = import("@sparkjsdev/spark").then(function (Spark) { var sr = new Spark.SparkRenderer({ renderer: renderer }); scene.add(sr); return Spark; }); } return sparkPromise; }\n' +
+'var psdGroups = {};\n' +
 'OBJS.forEach(function (o, idx) {\n' +
-'  var holder = new THREE.Group();\n' +
-'  holder.position.set(o.posX, o.posY, o.posZ);\n' +
-'  holder.rotation.set(THREE.MathUtils.degToRad(o.rotX), THREE.MathUtils.degToRad(o.rotY), THREE.MathUtils.degToRad(o.rotZ));\n' +
-'  anchor.group.add(holder);\n' +
-'  var animG = new THREE.Group();\n' +
-'  holder.add(animG);\n' +
-'  var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === "tap", on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: o._au || null };\n' +
-'  animStates.push(st);\n' +
+'  var holder, animG, st, isPsdLayer = false;\n' +
+'  if (o.psdGroup && psdGroups[o.psdGroup]) {\n' +
+'    var pg = psdGroups[o.psdGroup];\n' +
+'    holder = pg.holder; animG = pg.animG; st = pg.st; isPsdLayer = true;\n' +
+'  } else {\n' +
+'    holder = new THREE.Group();\n' +
+'    holder.position.set(o.posX, o.posY, o.posZ);\n' +
+'    holder.rotation.set(THREE.MathUtils.degToRad(o.rotX), THREE.MathUtils.degToRad(o.rotY), THREE.MathUtils.degToRad(o.rotZ));\n' +
+'    anchor.group.add(holder);\n' +
+'    animG = new THREE.Group();\n' +
+'    holder.add(animG);\n' +
+'    st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === "tap", on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: o._au || null };\n' +
+'    animStates.push(st);\n' +
+'    if (o.psdGroup) psdGroups[o.psdGroup] = { holder: holder, animG: animG, st: st };\n' +
+'  }\n' +
 '  if (o.type === "splat") {\n' +
 '    getSpark().then(async function (Spark) {\n' +
 '      var splat = new Spark.SplatMesh({ url: o.url, fileType: Spark.SplatFileType[o.splatType] });\n' +
@@ -1578,10 +1586,9 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
 '    tex.colorSpace = THREE.SRGBColorSpace;\n' +
 '    var aspect = (o.objW > 0 && o.objH > 0) ? o.objH / o.objW : 1;\n' +
 '    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(o.size, o.size * aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: o.type === "image" }));\n' +
+'    if (o.psdGroup) mesh.position.z = (o.layerK || 0) * (o.layerSpacing || 0);\n' +
 '    animG.add(mesh);\n' +
-'    var sh = groundShadow(o.size, o.size * 0.45);\n' +
-'    sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002);\n' +
-'    holder.add(sh);\n' +
+'    if (!isPsdLayer) { var sh = groundShadow(o.size, o.size * 0.45); sh.position.set(0, -o.size * aspect / 2 - 0.01, 0.002); holder.add(sh); }\n' +
 '  } else if (o.type === "anim") {\n' +
 '    var scv = document.createElement("canvas"); scv.width = o.objW || 256; scv.height = o.objH || 256;\n' +
 '    var sctx = scv.getContext("2d");\n' +
@@ -2020,26 +2027,34 @@ const PLANE_VIEWER_TEMPLATE =
 '        });\n' +
 '\n' +
 '        setStatus(\'オブジェクトを読み込んでいます…\');\n' +
+'        var psdGroups = {};\n' +
 '        OBJS.forEach(function (o) {\n' +
-'          var objG = new THREE.Group();\n' +
-'          objG.position.set(o.posX || 0, 0, o.posZ || 0);\n' +
-'          objG.rotation.y = (o.rotY || 0) * Math.PI / 180;\n' +
-'          yawGroup.add(objG);\n' +
-'          var animG = new THREE.Group();\n' +
-'          objG.add(animG);\n' +
-'          var content = new THREE.Group();\n' +
-'          content.position.y = o.posY || 0;\n' +
-'          content.rotation.x = (o.rotX || 0) * Math.PI / 180;\n' +
-'          content.rotation.z = (o.rotZ || 0) * Math.PI / 180;\n' +
-'          animG.add(content);\n' +
-'          if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video" || o.type === "youtube") {\n' +
-'            var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);\n' +
-'            sh.rotation.x = -Math.PI / 2;\n' +
-'            sh.position.set(0, 0.002, 0);\n' +
-'            objG.add(sh);\n' +
+'          var objG, animG, content, st, isPsdLayer = false;\n' +
+'          if (o.psdGroup && psdGroups[o.psdGroup]) {\n' +
+'            var pg = psdGroups[o.psdGroup];\n' +
+'            objG = pg.objG; animG = pg.animG; content = pg.content; st = pg.st; isPsdLayer = true;\n' +
+'          } else {\n' +
+'            objG = new THREE.Group();\n' +
+'            objG.position.set(o.posX || 0, 0, o.posZ || 0);\n' +
+'            objG.rotation.y = (o.rotY || 0) * Math.PI / 180;\n' +
+'            yawGroup.add(objG);\n' +
+'            animG = new THREE.Group();\n' +
+'            objG.add(animG);\n' +
+'            content = new THREE.Group();\n' +
+'            content.position.y = o.posY || 0;\n' +
+'            content.rotation.x = (o.rotX || 0) * Math.PI / 180;\n' +
+'            content.rotation.z = (o.rotZ || 0) * Math.PI / 180;\n' +
+'            animG.add(content);\n' +
+'            if (o.type === "model" || o.type === "image" || o.type === "audio" || o.type === "video" || o.type === "youtube") {\n' +
+'              var sh = groundShadow(o.size, o.type === "model" ? o.size * 0.6 : o.size * 0.35);\n' +
+'              sh.rotation.x = -Math.PI / 2;\n' +
+'              sh.position.set(0, 0.002, 0);\n' +
+'              objG.add(sh);\n' +
+'            }\n' +
+'            st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === \'tap\', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };\n' +
+'            animStates.push(st);\n' +
+'            if (o.psdGroup) psdGroups[o.psdGroup] = { objG: objG, animG: animG, content: content, st: st };\n' +
 '          }\n' +
-'          var st = { g: animG, type: o.animType, speed: o.animSpeed, mixer: null, behavior: o.behavior === \'tap\', on: false, audioDelay: 0, audioStarted: false, hit: null, onceAction: null, loopAction: null, onceDur: 0, audio: null };\n' +
-'          animStates.push(st);\n' +
 '          if (o.audio) { var au = document.createElement(\'audio\'); au.src = o.audio; au.loop = true; au.preload = \'auto\'; document.body.appendChild(au); st.audio = au; }\n' +
 '          pending++;\n' +
 '          if (o.type === \'model\') {\n' +
@@ -2074,6 +2089,7 @@ const PLANE_VIEWER_TEMPLATE =
 '                new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })\n' +
 '              );\n' +
 '              mesh.position.y = h / 2;\n' +
+'              if (o.psdGroup) mesh.position.z = (o.layerK || 0) * (o.layerSpacing || 0);\n' +
 '              content.add(mesh);\n' +
 '              contentDone();\n' +
 '            }, undefined, function () { setStatus(\'オブジェクトの読み込みに失敗しました。\'); contentDone(); });\n' +
@@ -2302,7 +2318,7 @@ function sendPlaneConfig(target) {
     type: 'plane-config',
     objs: flatObjs().map((o) => {
       const c = objCfg(o, 'plane');
-      return { file: o.objFile, frameFiles: o.objType === 'anim' ? o.frames.map((fr) => fr.file) : null, fps: c.fps, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null), ytId: c.ytId };
+      return { file: o.objFile, frameFiles: o.objType === 'anim' ? o.frames.map((fr) => fr.file) : null, fps: c.fps, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, psdGroup: c.psdGroup, layerK: c.layerK, layerSpacing: c.layerSpacing, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null), ytId: c.ytId };
     })
   };
   if (target && target.postMessage) { try { target.postMessage(cfg, location.origin); } catch (err) {} }
@@ -2348,7 +2364,7 @@ $('#testBtn').addEventListener('click', async () => {
       preset: PRESETS[$('#stability').value],
       objs: flatObjs().map((o) => {
         const c = objCfg(o, 'image');
-        return { file: o.objFile, frameFiles: o.objType === 'anim' ? o.frames.map((fr) => fr.file) : null, fps: c.fps, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null), ytId: c.ytId };
+        return { file: o.objFile, frameFiles: o.objType === 'anim' ? o.frames.map((fr) => fr.file) : null, fps: c.fps, type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, psdGroup: c.psdGroup, layerK: c.layerK, layerSpacing: c.layerSpacing, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, audioFile: (o.behavior === 'tap' ? o.audioFile : null), ytId: c.ytId };
       })
     };
     sendImageConfig(imageTestWin);
@@ -2401,7 +2417,7 @@ $('#sendPhoneBtn').addEventListener('click', async () => {
         mode: 'plane',
         objs: flatObjs().map((o, i) => {
           const c = objCfg(o, 'plane');
-          return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, ytId: c.ytId, objW: o.objW, objH: o.objH, fps: c.fps, frames: o.objType === 'anim' ? o.frames.map((fr, j) => 'obj' + i + 'f' + j) : null, file: o.objFile ? 'obj' + i : null, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
+          return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, psdGroup: c.psdGroup, layerK: c.layerK, layerSpacing: c.layerSpacing, animType: c.animType, animSpeed: c.animSpeed, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, ytId: c.ytId, objW: o.objW, objH: o.objH, fps: c.fps, frames: o.objType === 'anim' ? o.frames.map((fr, j) => 'obj' + i + 'f' + j) : null, file: o.objFile ? 'obj' + i : null, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
         })
       };
       viewerName = 'plane-viewer.html';
@@ -2412,7 +2428,7 @@ $('#sendPhoneBtn').addEventListener('click', async () => {
         preset: PRESETS[$('#stability').value],
         objs: flatObjs().map((o, i) => {
           const c = objCfg(o, 'image');
-          return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, ytId: c.ytId, fps: c.fps, frames: o.objType === 'anim' ? o.frames.map((fr, j) => 'obj' + i + 'f' + j) : null, file: o.objFile ? 'obj' + i : null, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
+          return { type: c.type, size: c.size, posX: c.posX, posY: c.posY, posZ: c.posZ, rotX: c.rotX, rotY: c.rotY, rotZ: c.rotZ, psdGroup: c.psdGroup, layerK: c.layerK, layerSpacing: c.layerSpacing, flipSplat: c.flipSplat, objW: o.objW, objH: o.objH, animType: c.animType, animSpeed: c.animSpeed, splatType: c.splatType, behavior: c.behavior, clipOnce: c.clipOnce, clipLoop: c.clipLoop, ytId: c.ytId, fps: c.fps, frames: o.objType === 'anim' ? o.frames.map((fr, j) => 'obj' + i + 'f' + j) : null, file: o.objFile ? 'obj' + i : null, audio: (o.behavior === 'tap' && o.audioFile) ? 'audio' + i : null };
         })
       };
       fd.append('mind', mind, 'targets.mind');
