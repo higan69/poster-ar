@@ -1397,7 +1397,7 @@ function buildViewer(mindURL, objURLs, targetURL, audioURLs) {
   const cfgs = flatObjs().map((o, i) => { const c = objCfg(o, 'image'); if (o.objType === 'anim') { c.frames = Array.isArray(objURLs[i]) ? objURLs[i] : []; c.url = null; } else c.url = objURLs[i]; c.audio = (audioURLs && audioURLs[i]) || null; return c; });
   return '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n' +
 '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">\n' +
-'<title>ポスターAR</title>\n<style>\n' +
+'<title>簡易ARエディタ</title>\n<style>\n' +
 '  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#000; font-family:sans-serif; }\n' +
 '  #container { position:fixed; inset:0; overflow:hidden; }\n' +
 '  #container video, #container canvas { display:block; }\n' +
@@ -2495,7 +2495,7 @@ $('#exportBtn').addEventListener('click', async () => {
     zip.file(targetName, S.targetFile);
     flatObjs().forEach((o, i) => { if (o.objType === 'anim') { o.frames.forEach((fr, j) => zip.file(names[i][j], fr.file)); } else if (o.objFile) zip.file(names[i], o.objFile); if (audioNames[i]) zip.file(audioNames[i], o.audioFile); });
     zip.file('README.txt',
-      'ポスターAR 書き出しファイル\n\n' +
+      '簡易ARエディタ 書き出しファイル\n\n' +
       'このフォルダの中身をすべて、HTTPSで公開できる場所（GitHub Pagesなど）に置いてください。\n' +
       'index.html をスマホのブラウザで開き、印刷物にカメラを向けると表示が出ます。\n' +
       'ファイル名は変えないでください。\n');
