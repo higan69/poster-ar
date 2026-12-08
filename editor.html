@@ -53,6 +53,10 @@
   #status.ok { color:#177245; } #status.ng { color:#c00; }
   select { font-size:13.5px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   .note { font-size:12px; color:var(--sub); line-height:1.7; }
+  .firsttime { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:16px; }
+  .firsttime summary { font-size:14.5px; font-weight:700; cursor:pointer; }
+  .firsttime p { font-size:12.5px; color:var(--sub); line-height:1.7; margin:8px 0 0; }
+  .firsttime ol { font-size:13px; line-height:1.85; margin:6px 0 0; padding-left:20px; }
   #testOverlay { position:fixed; inset:0; z-index:100; background:#000; display:none; }
   #testOverlay iframe { width:100%; height:100%; border:0; display:block; }
   #testClose { position:fixed; right:12px; top:12px; z-index:101; display:none; border:none; border-radius:999px; padding:10px 18px; font-size:14px; background:rgba(20,20,20,.85); color:#fff; cursor:pointer; }
@@ -78,6 +82,18 @@
 </header>
 
 <main>
+
+<details class="firsttime" open>
+  <summary>はじめての方へ（30秒で流れをつかむ）</summary>
+  <p>用意するものは2つだけ。①ポスターなど認識させる印刷物の画像 ②その上に重ねる動画・画像・3Dモデルなど。</p>
+  <ol>
+    <li><b>①認識用画像</b>でポスター画像を選ぶ（平面モードでは不要です）</li>
+    <li><b>②表示オブジェクト</b>で重ねる素材を選ぶ（最大6つまで）</li>
+    <li><b>③位置・サイズ・向き</b>で見取り図を見ながら重ね具合を調整する</li>
+    <li><b>④的の作成・テスト・書き出し</b>で「ARテスト」を開いて実機で確かめ、よければZIPで書き出す</li>
+  </ol>
+  <p>迷ったら「ARテスト」で実物を見るのがいちばん早いです。テストは別タブで開きます（カメラ許可のため）。</p>
+</details>
 
 <section>
   <h2>ARの方式</h2>
@@ -121,7 +137,7 @@
     <button class="act ghost" id="objAdd" type="button" style="padding:7px 14px; font-size:13px">＋ 追加</button>
     <button class="act ghost" id="objDel" type="button" style="padding:7px 14px; font-size:13px">選択中を削除</button>
   </div>
-  <p class="note" style="margin:0 0 10px">オブジェクトは最大6つまで重ねられます。③の位置・サイズ・向き・アニメーションは、選択中のオブジェクトごとに設定できます（PSDのレイヤーは全体で共通です）。プレビューに出るのは選択中のオブジェクトだけですが、PSDのレイヤーは見取り図にまとめて表示されます。</p>
+  <p class="note" style="margin:0 0 10px">オブジェクトは最大6つまで重ねられます。③の位置・サイズ・向き・アニメーションは、選択中のオブジェクトごとに設定できます（PSDのレイヤーは全体で共通です）。プレビューに出るのは選択中のオブジェクトだけですが、PSDのレイヤーは見取り図にまとめて表示されます。6つに達すると「＋追加」は押せなくなります。</p>
   <p class="note" id="planeSplatNote" style="display:none; color:#b91c1c; font-weight:700">平面モードでは3DGS（スプラット）は使えません。動画・画像・3Dモデルを選んでください。</p>
   <div id="splatOpts" style="display:none; margin-bottom:12px; font-size:13px;">
     <label><input type="checkbox" id="flipSplat" checked> スプラットの向き反転（ふつうはこのまま。上下が逆に見えたら外す）</label>
@@ -225,7 +241,7 @@
 
 <section>
   <h2><span class="no">4</span><span id="step4Title">的の作成・テスト・書き出し</span></h2>
-  <p class="desc" id="step4Desc">「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストは別タブで開きます（カメラ許可の都合です）。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
+  <p class="desc" id="step4Desc">「的」は、ポスターを見分けるための照合データです。認識用画像から自動で作ります。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストは別タブで開きます（カメラ許可の都合です）。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
   <p class="note" id="planeStep4Note" style="display:none">平面モードでは「的」は不要です。ARテストは別タブで開きます（センサー許可の都合です）。</p>
   <p class="note" id="objMissingNote" style="display:none; color:#b91c1c; font-weight:700"></p>
   <div class="row">
@@ -233,6 +249,7 @@
     <button class="act ghost" id="exportBtn" disabled>書き出す（ZIP）</button>
     <button class="act ghost" id="sendPhoneBtn" disabled>スマホへ送る</button>
   </div>
+  <p class="note" style="margin:8px 0 0">「スマホへ送る」で送った内容の有効時間は1時間です。</p>
   <div id="progWrap">
     <div id="progBarOuter"><div id="progBar"></div></div>
     <div id="progTxt">的を作成しています…</div>
@@ -485,7 +502,7 @@ function applyMode() {
   $('#step4Title').textContent = plane ? 'テスト・書き出し' : '的の作成・テスト・書き出し';
   $('#step4Desc').textContent = plane
     ? '「ARテスト」を押すと別タブで開いて試せます。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。平面モードでは「的」は不要です。'
-    : '「的」は認識用画像から作る照合データです。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストは別タブで開きます（カメラ許可の都合です）。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。';
+    : '「的」は、ポスターを見分けるための照合データです。認識用画像から自動で作ります。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストは別タブで開きます（カメラ許可の都合です）。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。';
   $('#zipNote').textContent = plane ? PLANE_ZIP_NOTE : IMG_ZIP_NOTE;
   $('#pvNote').textContent = plane
     ? '平面の見取り図です。実際の置き場所はARの中でタップして決めます。'
