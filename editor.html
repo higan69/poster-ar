@@ -2063,7 +2063,7 @@ const PLANE_VIEWER_TEMPLATE =
 '              var box = new THREE.Box3().setFromObject(model);\n' +
 '              var size = new THREE.Vector3(); box.getSize(size);\n' +
 '              var center = new THREE.Vector3(); box.getCenter(center);\n' +
-'              var maxDim = Math.max(size.x, size.z) || 1;\n' +
+'              var maxDim = Math.max(size.x, size.y, size.z) || 1;\n' +
 '              var k = o.size / maxDim;\n' +
 '              model.scale.setScalar(k);\n' +
 '              model.position.set(-center.x * k, -box.min.y * k, -center.z * k);\n' +

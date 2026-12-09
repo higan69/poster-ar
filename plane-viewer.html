@@ -423,7 +423,7 @@ function main() {
               var box = new THREE.Box3().setFromObject(model);
               var size = new THREE.Vector3(); box.getSize(size);
               var center = new THREE.Vector3(); box.getCenter(center);
-              var maxDim = Math.max(size.x, size.z) || 1;
+              var maxDim = Math.max(size.x, size.y, size.z) || 1;
               var k = o.size / maxDim;
               model.scale.setScalar(k);
               model.position.set(-center.x * k, -box.min.y * k, -center.z * k);
