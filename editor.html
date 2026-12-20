@@ -9,57 +9,110 @@
 
 <title>簡易ARエディタ</title>
 <style>
-  :root { --ink:#22242a; --sub:#6a6f78; --line:#d9dce1; --accent:#2e4a73; --accent2:#e60012; --bg:#f4f5f7; --card:#fff; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; }
-  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 20px; }
-  header h1 { margin:0; font-size:19px; letter-spacing:.02em; }
-  header p { margin:4px 0 0; font-size:12.5px; color:var(--sub); }
-  main { max-width: 880px; margin: 0 auto; padding: 18px 16px 60px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
-  section h2 { margin:0 0 4px; font-size:15.5px; }
-  section h2 .no { display:inline-block; background:var(--accent); color:#fff; border-radius:6px; min-width:22px; text-align:center; padding:1px 0; margin-right:8px; font-size:13px; }
-  section .desc { margin:0 0 12px; font-size:12.5px; color:var(--sub); line-height:1.6; }
-  .drop { border:2px dashed var(--line); border-radius:10px; padding:16px; text-align:center; color:var(--sub); font-size:13px; cursor:pointer; transition:border-color .15s, background .15s; }
-  .drop:hover, .drop.over { border-color:var(--accent); background:#eef2f8; }
-  .drop input { display:none; }
-  .drop .fname { color:var(--ink); font-weight:600; word-break:break-all; }
-  .thumbs { display:flex; gap:14px; align-items:flex-start; margin-top:12px; flex-wrap:wrap; }
-  .thumbs img, .thumbs video { max-width:220px; max-height:220px; border:1px solid var(--line); border-radius:8px; background:#000; }
-  .meta { font-size:12px; color:var(--sub); line-height:1.7; }
-  .tabs { display:flex; gap:8px; margin-bottom:12px; }
-  .tabs button { border:1px solid var(--line); background:#fff; border-radius:999px; padding:7px 16px; font-size:13.5px; cursor:pointer; }
-  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .ctl { display:grid; grid-template-columns: 86px 1fr 78px; align-items:center; gap:10px; margin:7px 0; font-size:13px; }
-  .ctl input[type=number] { width:100%; font-size:13px; text-align:right; padding:3px 4px; border:1px solid #c8d0d8; border-radius:6px; color:#22303c; font-variant-numeric:tabular-nums; }
-  .ctl input[type=range] { width:100%; accent-color:var(--accent); }
-  .ctl .val { text-align:right; font-variant-numeric:tabular-nums; color:var(--sub); }
-  .ctlgroup { font-size:12px; color:var(--sub); margin:14px 0 2px; letter-spacing:.06em; }
-  #vpObj { position:absolute; left:0; top:0; transform-origin:0 0; pointer-events:none; }
-  #vpObj img, #vpObj video { display:block; width:100%; height:100%; object-fit:fill; }
-  #vpObj canvas { display:block; width:100%; height:100%; }
-  #vpObj .glbbox { border:2px solid #ffb340; color:#b97e14; background:rgba(255,179,64,.12); display:flex; align-items:center; justify-content:center; font-size:12px; width:100%; height:100%; box-sizing:border-box; }
-  #pvWrap { position:relative; width:100%; margin:14px 0 4px; background:#edf0f2; border:1px solid #d3dade; border-radius:8px; overflow:hidden; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  button.act { border:none; border-radius:9px; padding:11px 22px; font-size:14.5px; cursor:pointer; background:var(--accent); color:#fff; }
-  button.act:disabled { opacity:.45; cursor:default; }
-  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
-  button.danger { background:var(--accent2); }
-  #progWrap { display:none; margin-top:12px; }
-  #progBarOuter { height:10px; background:#e7eaee; border-radius:99px; overflow:hidden; }
-  #progBar { height:100%; width:0%; background:var(--accent); transition:width .2s; }
-  #progTxt { font-size:12px; color:var(--sub); margin-top:5px; }
-  #status { font-size:13px; margin-top:10px; line-height:1.6; }
-  #status.ok { color:#177245; } #status.ng { color:#c00; }
-  select { font-size:13.5px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
-  .note { font-size:12px; color:var(--sub); line-height:1.7; }
-  .firsttime { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin-bottom:16px; }
-  .firsttime summary { font-size:14.5px; font-weight:700; cursor:pointer; }
-  .firsttime p { font-size:12.5px; color:var(--sub); line-height:1.7; margin:8px 0 0; }
-  .firsttime ol { font-size:13px; line-height:1.85; margin:6px 0 0; padding-left:20px; }
-  #testOverlay { position:fixed; inset:0; z-index:100; background:#000; display:none; }
-  #testOverlay iframe { width:100%; height:100%; border:0; display:block; }
-  #testClose { position:fixed; right:12px; top:12px; z-index:101; display:none; border:none; border-radius:999px; padding:10px 18px; font-size:14px; background:rgba(20,20,20,.85); color:#fff; cursor:pointer; }
+:root{--ink:#1c2430;--sub:#66707d;--line:#dde3ea;--accent:#2563eb;--accentD:#1d4ed8;--bg:#f3f6fa;--card:#fff;--panel:#eff6ff}
+*{box-sizing:border-box}
+html{scroll-padding-top:150px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.topbar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 22px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.logo{width:40px;height:40px;border-radius:10px;background:#dbeafe;color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.brand h1{margin:0;font-size:20px;letter-spacing:.02em;white-space:nowrap}
+.brand p{margin:1px 0 0;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topActions{display:flex;gap:10px;flex:none}
+.steps{position:sticky;top:61px;z-index:49;background:#eef2f7;border-bottom:1px solid var(--line);display:flex;justify-content:center;align-items:center;gap:14px;padding:9px 12px}
+.steps button{border:none;background:none;font-size:15px;font-weight:600;color:#5b6572;cursor:pointer;display:flex;align-items:center;gap:8px;padding:4px 6px}
+.steps button span{width:26px;height:26px;border-radius:50%;background:#d7dee8;color:#5b6572;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+.steps button.on{color:var(--accentD)}
+.steps button.on span{background:var(--accent);color:#fff}
+.steps i{color:#9aa5b3;font-style:normal}
+.layout{max-width:1440px;margin:0 auto;padding:18px 20px 70px;display:grid;grid-template-columns:minmax(400px,5fr) 7fr;gap:20px;align-items:start}
+.left{min-width:0}
+.right{position:sticky;top:118px;min-width:0}
+section,.stepCard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(20,40,80,.05)}
+section h2{margin:0 0 12px;font-size:17px}
+.subBlock{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.subBlock:first-of-type{border-top:none;padding-top:0;margin-top:0}
+.subBlock h3{margin:0 0 8px;font-size:15.5px}
+.desc{margin:0 0 12px;font-size:13px;color:var(--sub);line-height:1.65}
+.note{font-size:12.5px;color:var(--sub);line-height:1.7}
+.drop{border:2px dashed #c3cedb;border-radius:12px;padding:18px;text-align:center;color:var(--sub);font-size:13.5px;cursor:pointer;display:block;transition:border-color .15s,background .15s;background:#fbfcfe}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--panel)}
+.drop input{display:none}
+.drop .fname{color:var(--ink);font-weight:700;word-break:break-all}
+.thumbs{display:flex;gap:14px;align-items:flex-start;margin-top:12px;flex-wrap:wrap}
+.thumbs img,.thumbs video{max-width:220px;max-height:220px;border:1px solid var(--line);border-radius:8px;background:#000}
+.meta{font-size:12.5px;color:var(--sub);line-height:1.7}
+.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+#modeTabs{background:#e8edf3;border-radius:12px;padding:5px}
+#modeTabs button{flex:1;border:none;background:transparent;border-radius:9px;padding:10px 8px;font-size:15px;font-weight:600;color:#4b5563;cursor:pointer}
+#modeTabs button.on{background:#fff;color:var(--accentD);box-shadow:0 1px 4px rgba(20,40,80,.14)}
+#objTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+#objTabs button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:13px 4px;font-size:13.5px;font-weight:600;cursor:pointer;color:#374151}
+#objTabs button.on{border-color:var(--accent);background:var(--panel);color:var(--accentD)}
+#objChips{display:flex;gap:7px;flex-wrap:wrap;margin:0}
+#objChips button{border:1px solid var(--line);background:#f8fafc;border-radius:9px;padding:7px 12px;font-size:13px;cursor:pointer}
+#objChips button.on{background:var(--panel);border-color:var(--accent);color:var(--accentD);font-weight:700}
+.ctl{display:grid;grid-template-columns:104px 1fr 76px;align-items:center;gap:10px;margin:9px 0;font-size:13.5px}
+.ctl input[type=number]{width:100%;font-size:13px;text-align:right;padding:5px 6px;border:1px solid #c8d0d8;border-radius:7px;color:#22303c;font-variant-numeric:tabular-nums}
+.ctl input[type=range]{width:100%;accent-color:var(--accent);height:26px}
+.ctlgroup{font-size:13px;font-weight:700;color:#374151;margin:16px 0 4px}
+#typePanel{background:var(--panel);border:1.5px solid #bfdbfe;border-radius:12px;padding:14px 16px;margin:6px 0 8px}
+#typePanelTitle{font-weight:800;color:var(--accentD);margin-bottom:9px;font-size:15px}
+#typePanel .ctl{grid-template-columns:104px 1fr 76px}
+#detailFold{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:16px;background:#fbfcfe}
+#detailFold summary{font-weight:700;cursor:pointer;font-size:14.5px}
+.previewCard{padding:14px;background:#f7f9fc;background-image:radial-gradient(#cbd5e1 1.2px,transparent 1.2px);background-size:22px 22px;min-height:420px;display:flex;flex-direction:column;justify-content:center}
+#pvWrap{position:relative;width:100%;margin:0;background:rgba(255,255,255,.55);border:1px solid #d3dade;border-radius:12px;overflow:hidden}
+#vpObj{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+#vpObj img,#vpObj video{display:block;width:100%;height:100%;object-fit:fill}
+#vpObj canvas{display:block;width:100%;height:100%}
+#vpObj .glbbox{border:2px solid #ffb340;color:#b97e14;background:rgba(255,179,64,.12);display:flex;align-items:center;justify-content:center;font-size:12px;width:100%;height:100%;box-sizing:border-box}
+#pvNote{text-align:center;background:rgba(255,255,255,.85);border-radius:999px;padding:7px 14px;margin:12px auto 0;width:fit-content;max-width:100%}
+#pvEmpty{text-align:center;color:var(--sub);padding:30px 10px}
+.pvIso{position:relative;width:280px;height:190px;margin:0 auto 8px}
+.pvBase{position:absolute;left:20px;bottom:18px;width:240px;height:120px;background:#e2e8f0;border:2px solid #b6c2d2;transform:rotateX(58deg) rotateZ(-45deg);border-radius:6px}
+.pvPlate{position:absolute;left:55px;top:6px;width:170px;height:100px;background:rgba(219,234,254,.9);border:2.5px solid var(--accent);transform:rotateX(58deg) rotateZ(-45deg);border-radius:6px;z-index:1}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button.act{border:none;border-radius:10px;padding:11px 20px;font-size:14.5px;font-weight:700;cursor:pointer;background:var(--accent);color:#fff}
+button.act:hover:not(:disabled){background:var(--accentD)}
+button.act:disabled{opacity:.42;cursor:default}
+button.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+button.ghost:hover:not(:disabled){background:#f1f5f9}
+#progWrap{display:none;margin-top:12px}
+#progBarOuter{height:10px;background:#e7eaee;border-radius:99px;overflow:hidden}
+#progBar{height:100%;width:0%;background:var(--accent);transition:width .2s}
+#progTxt{font-size:12.5px;color:var(--sub);margin-top:5px}
+#status{font-size:13.5px;margin-top:10px;line-height:1.6}
+#status.ok{color:#177245}#status.ng,#status.err{color:#c00}
+select,input[type=text]{font-size:14px;padding:8px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.firsttime{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:16px}
+.firsttime summary{font-size:14.5px;font-weight:700;cursor:pointer}
+.firsttime p{font-size:12.5px;color:var(--sub);line-height:1.7;margin:8px 0 0}
+.firsttime ol{font-size:13px;line-height:1.85;margin:6px 0 0;padding-left:20px}
+.mobileBar{display:none}
+#testOverlay{position:fixed;inset:0;z-index:100;background:#000;display:none}
+#testOverlay iframe{width:100%;height:100%;border:0;display:block}
+#testClose{position:fixed;right:12px;top:12px;z-index:101;display:none;border:none;border-radius:999px;padding:10px 18px;font-size:14px;background:rgba(20,20,20,.85);color:#fff;cursor:pointer}
+@media(max-width:860px){
+  .topbar{padding:8px 14px}.brand p{display:none}.brand h1{font-size:17px}.logo{width:34px;height:34px}
+  .topActions{display:none}
+  .steps{top:51px;gap:6px;padding:7px 8px}
+  .steps button{font-size:13.5px;gap:5px}.steps button span{width:23px;height:23px}
+  .layout{display:flex;flex-direction:column;padding:12px 12px 96px;gap:12px}
+  .right{order:-1;position:sticky;top:96px;z-index:40;width:100%}
+  .previewCard{min-height:0;padding:8px}
+  #pvEmpty{padding:10px}.pvIso{transform:scale(.62);height:120px;margin-bottom:-24px}
+  .left{width:100%}
+  .stepPane.mobileOff{display:none}
+  #objTabs{grid-template-columns:repeat(4,1fr)}
+  #objTabs button{font-size:12px;padding:11px 2px}
+  .ctl{grid-template-columns:82px 1fr 66px}
+  .mobileBar{display:flex;gap:10px;position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  .mobileBar button{flex:1;padding:13px 8px}
+  html{scroll-padding-top:110px}
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -75,37 +128,43 @@
 </script>
 </head>
 <body>
-
-<header>
-  <h1>簡易ARエディタ</h1>
-  <p>認識させる印刷物の画像と、重ねて表示する動画・画像・3Dモデル・3DGS（スプラット）を選んで、位置・サイズ・向きを決めるだけ。あとは「的」を作ってテスト／書き出しができます。</p>
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true">⬡</span><div><h1>簡易ARエディタ</h1><p>印刷物や平面に、動画・画像・3Dを重ねる</p></div></div>
+  <div class="topActions">
+    <button class="act ghost proxy" data-proxy="testBtn" type="button">ARテスト</button>
+    <button class="act ghost proxy" data-proxy="exportBtn" type="button">書き出す（ZIP）</button>
+    <button class="act proxy" data-proxy="sendPhoneBtn" type="button">スマホへ送る</button>
+  </div>
 </header>
-
-<main>
-
-<details class="firsttime" open>
+<nav class="steps" aria-label="作業ステップ">
+  <button type="button" data-step="1" class="on"><span>1</span>素材を選ぶ</button><i>›</i>
+  <button type="button" data-step="2"><span>2</span>置く・調整</button><i>›</i>
+  <button type="button" data-step="3"><span>3</span>テスト・共有</button>
+</nav>
+<main class="layout">
+  <div class="left">
+    <details class="firsttime" open>
   <summary>はじめての方へ（30秒で流れをつかむ）</summary>
   <p>用意するものは2つだけ。①ポスターなど認識させる印刷物の画像 ②その上に重ねる動画・画像・3Dモデルなど。</p>
   <ol>
-    <li><b>①認識用画像</b>でポスター画像を選ぶ（平面モードでは不要です）</li>
-    <li><b>②表示オブジェクト</b>で重ねる素材を選ぶ（最大6つまで）</li>
-    <li><b>③位置・サイズ・向き</b>で見取り図を見ながら重ね具合を調整する</li>
-    <li><b>④的の作成・テスト・書き出し</b>で「ARテスト」を開いて実機で確かめ、よければZIPで書き出す</li>
+    <li><b>ステップ1</b>で認識用画像（ポスター画像）を選ぶ（平面モードでは不要です）</li>
+    <li>同じく<b>ステップ1</b>で重ねる素材を選ぶ（最大6つまで）</li>
+    <li><b>ステップ2</b>で見取り図を見ながら位置・サイズ・向きを調整する</li>
+    <li><b>ステップ3</b>で「ARテスト」を開いて実機で確かめ、よければZIPで書き出す</li>
   </ol>
   <p>迷ったら「ARテスト」で実物を見るのがいちばん早いです。テストは別タブで開きます（カメラ許可のため）。</p>
 </details>
-
-<section>
-  <h2>ARの方式</h2>
+    <div class="stepPane" data-pane="1">
+      <section>
+  <h2 class="sr">ARの方式</h2>
   <div class="tabs" id="modeTabs">
     <button data-mode="image" class="on">印刷物にかざす</button>
     <button data-mode="plane">平面に置く</button>
   </div>
   <p class="desc" id="modeDesc">ポスターなどの印刷物を認識して、その上に重ねて表示します。</p>
 </section>
-
-<section id="secTarget">
-  <h2><span class="no">1</span>認識用画像</h2>
+      <section class="stepCard"><h2>ステップ1：素材</h2><div class="subBlock" id="secTarget">
+  <h3>認識用画像</h3>
   <p class="desc">ポスターやチラシなど、カメラで認識させる印刷物の画像です。文字や絵柄のはっきりした、コントラストのある画像が認識されやすいです。</p>
   <p class="note" id="planeTargetNote" style="display:none">平面モードでは認識用画像は使いません。</p>
   <label class="drop" id="targetDrop">
@@ -116,10 +175,8 @@
     <img id="targetImg" alt="認識用画像">
     <div class="meta" id="targetMeta"></div>
   </div>
-</section>
-
-<section>
-  <h2><span class="no">2</span>表示オブジェクト</h2>
+</div><div class="subBlock">
+  <h3>表示オブジェクト</h3>
   <p class="desc" id="objDesc">認識したときに、印刷物の上に重ねて表示するものです。</p>
   <div class="tabs" id="objTabs">
     <button data-type="video" class="on">動画</button>
@@ -137,8 +194,29 @@
     <button class="act ghost" id="objAdd" type="button" style="padding:7px 14px; font-size:13px">＋ 追加</button>
     <button class="act ghost" id="objDel" type="button" style="padding:7px 14px; font-size:13px">選択中を削除</button>
   </div>
-  <p class="note" style="margin:0 0 10px">オブジェクトは最大6つまで重ねられます。③の位置・サイズ・向き・アニメーションは、選択中のオブジェクトごとに設定できます（PSDのレイヤーは全体で共通です）。プレビューに出るのは選択中のオブジェクトだけですが、PSDのレイヤーは見取り図にまとめて表示されます。6つに達すると「＋追加」は押せなくなります。</p>
+  <p class="note" style="margin:0 0 10px">オブジェクトは最大6つまで重ねられます。ステップ2の位置・サイズ・向き・アニメーションは、選択中のオブジェクトごとに設定できます（PSDのレイヤーは全体で共通です）。プレビューに出るのは選択中のオブジェクトだけですが、PSDのレイヤーは見取り図にまとめて表示されます。6つに達すると「＋追加」は押せなくなります。</p>
   <p class="note" id="planeSplatNote" style="display:none; color:#b91c1c; font-weight:700">平面モードでは3DGS（スプラット）は使えません。動画・画像・3Dモデルを選んでください。</p>
+  <label class="drop" id="objDrop">
+    <input type="file" id="objFile" accept="video/*">
+    <span id="objDropTxt">クリックして動画を選ぶ（またはドロップ）</span>
+  </label>
+  <div class="thumbs" id="objThumbs" style="display:none">
+    <video id="objVideo" muted loop playsinline controls style="display:none"></video>
+    <img id="objImg" alt="表示画像" style="display:none">
+    <audio id="objAudio" controls style="display:none;width:100%"></audio>
+    <div class="meta" id="objMeta"></div>
+  </div>
+</div></section>
+    </div>
+    <div class="stepPane" data-pane="2"><section>
+  <h2>ステップ2：置く・調整</h2>
+  <p class="desc">下の見取り図で見ながら調整します。見取り図のオブジェクトはドラッグで移動、上の丸（↕）で高さが変えられます。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
+  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。左右のずれ・前後のずれは、タップした場所を基準にオブジェクトをずらします（複数オブジェクトの並びの調整にも使えます）。置く場所はARの中でタップして決めます。前後の傾き・面の回転は、どの種類のオブジェクトにも効きます。</p>
+
+  
+  <div id="typePanel">
+    <div id="typePanelTitle">種類ごとの設定</div>
+    
   <div id="splatOpts" style="display:none; margin-bottom:12px; font-size:13px;">
     <label><input type="checkbox" id="flipSplat" checked> スプラットの向き反転（ふつうはこのまま。上下が逆に見えたら外す）</label>
     <p class="note" style="margin:6px 0 0">対応形式：.spz（Scaniverseの書き出し・v4可）／.ply／.splat／.ksplat。生の .ply は数十〜数百MBになるので、配布するなら .spz への変換が前提です。</p>
@@ -153,16 +231,9 @@
     </div>
     <p class="note" style="margin:6px 0 0">YouTube動画をそのまま重ねて表示します（ファイルは不要です）。再生は無音で自動開始し、音は動画の枠をタップすると出せます。枠の部分はYouTube側の操作（再生・音量など）が優先され、AR側のタップ判定は効きません。</p>
   </div>
-  <label class="drop" id="objDrop">
-    <input type="file" id="objFile" accept="video/*">
-    <span id="objDropTxt">クリックして動画を選ぶ（またはドロップ）</span>
-  </label>
-  <div class="thumbs" id="objThumbs" style="display:none">
-    <video id="objVideo" muted loop playsinline controls style="display:none"></video>
-    <img id="objImg" alt="表示画像" style="display:none">
-    <audio id="objAudio" controls style="display:none;width:100%"></audio>
-    <div class="meta" id="objMeta"></div>
-  </div>
+  <div class="ctl" id="psdRow" style="display:none"><span>レイヤー間隔</span><input type="range" id="psdSpacing" min="0" max="0.15" step="0.005" value="0.02"><input type="number" class="numin" id="psdSpacingVal" data-for="psdSpacing" step="0.005" value="0.02"></div>
+  <p class="note" id="psdNote" style="display:none;margin:2px 0 0">PSDのレイヤーはひとまとまりです。位置・サイズ・向き・アニメーションは全レイヤー共通で、レイヤーごとに変えられるのは間隔だけです。</p>
+
   <div id="behaviorBox" style="display:none; margin-top:14px">
     <div class="ctlgroup">タップ時の動作（3Dモデルのみ）</div>
     <div class="row">
@@ -182,20 +253,13 @@
       <p class="note" style="margin:6px 0 0">音声は「1回だけのクリップ」が終わったタイミングで始まります（無い場合はタップと同時）。もう一度タップすると、音声とループが止まり、1回だけのクリップは逆再生で戻ります。平面モードでは、置いた後にオブジェクトをタップすると開始します。</p>
     </div>
   </div>
-</section>
-
-<section>
-  <h2><span class="no">3</span>位置・サイズ・向き</h2>
-  <p class="desc">下の見取り図で見ながら調整します。見取り図のオブジェクトはドラッグで移動、上の丸（↕）で高さが変えられます。位置と大きさの単位は「認識用画像の幅＝1」です。最終確認はARテストでしてください。</p>
-  <p class="note" id="planeCtlNote" style="display:none">平面モードでは、大きさ＝幅（メートル）、上下＝地面からの高さ、左右の振り＝置いたときの向きの調整です。左右のずれ・前後のずれは、タップした場所を基準にオブジェクトをずらします（複数オブジェクトの並びの調整にも使えます）。置く場所はARの中でタップして決めます。前後の傾き・面の回転は、どの種類のオブジェクトにも効きます。</p>
+    <p class="note" id="typePanelHint">種類を変えるとここが切り替わります：3DGS＝向き反転、アニメPNG＝再生速度、YouTube＝動画URL、PSD展開＝レイヤー間隔、3Dモデル＝タップ時の動作。</p>
+  </div>
 
   <div class="ctlgroup">位置</div>
   <div class="ctl"><span id="posXLabel">左右</span><input type="range" id="posX" min="-0.5" max="0.5" step="0.01" value="0"><input type="number" class="numin" id="posXVal" data-for="posX" step="0.01" value="0.00"></div>
   <div class="ctl"><span id="posYLabel">上下</span><input type="range" id="posY" min="-0.8" max="0.8" step="0.01" value="0"><input type="number" class="numin" id="posYVal" data-for="posY" step="0.01" value="0.00"></div>
   <div class="ctl"><span id="posZLabel">高さ（浮かせる）</span><input type="range" id="posZ" min="0" max="0.5" step="0.01" value="0"><input type="number" class="numin" id="posZVal" data-for="posZ" step="0.01" value="0.00"></div>
-  <div class="ctl" id="psdRow" style="display:none"><span>レイヤー間隔</span><input type="range" id="psdSpacing" min="0" max="0.15" step="0.005" value="0.02"><input type="number" class="numin" id="psdSpacingVal" data-for="psdSpacing" step="0.005" value="0.02"></div>
-  <p class="note" id="psdNote" style="display:none;margin:2px 0 0">PSDのレイヤーはひとまとまりです。位置・サイズ・向き・アニメーションは全レイヤー共通で、レイヤーごとに変えられるのは間隔だけです。</p>
-
   <div class="ctlgroup">サイズ</div>
   <div class="ctl"><span id="sizeLabel">大きさ</span><input type="range" id="size" min="0.1" max="2" step="0.05" value="1"><input type="number" class="numin" id="sizeVal" data-for="size" step="0.05" value="1.00"></div>
 
@@ -220,6 +284,7 @@
     </select>
   </div>
   <p class="note">「モデル内蔵アニメ」はGLBファイル自体にアニメーションが入っている場合に再生します。プレビューで動きを確認できるのは3Dモデルだけです。</p>
+  <details id="detailFold"><summary>詳細設定（追従の安定さ）</summary>
 
   <div id="stabilityGroup">
   <div class="ctlgroup">追従の安定さ</div>
@@ -231,16 +296,10 @@
     </select>
   </div>
   </div>
-
-  <div id="pvWrap" style="display:none">
-    <svg id="vpSvg" viewBox="0 0 460 330" style="display:block; width:100%; height:auto; touch-action:none; user-select:none; -webkit-user-select:none"></svg>
-    <div id="vpObj"></div>
-  </div>
-  <p class="note" id="pvNote" style="display:none">見取り図です。灰色の面が認識用画像で、ドラッグで移動、上の丸（↕）で高さが変えられます。</p>
-</section>
-
-<section>
-  <h2><span class="no">4</span><span id="step4Title">的の作成・テスト・書き出し</span></h2>
+</details>
+</section></div>
+    <div class="stepPane" data-pane="3"><section>
+  <h2>ステップ3：<span id="step4Title">的の作成・テスト・書き出し</span></h2>
   <p class="desc" id="step4Desc">「的」は、ポスターを見分けるための照合データです。認識用画像から自動で作ります。画像が大きいと作成に少し時間がかかります（数十秒程度）。テストは別タブで開きます（カメラ許可の都合です）。書き出すと、公開用のファイル一式（ZIP）がダウンロードできます。</p>
   <p class="note" id="planeStep4Note" style="display:none">平面モードでは「的」は不要です。ARテストは別タブで開きます（センサー許可の都合です）。</p>
   <p class="note" id="objMissingNote" style="display:none; color:#b91c1c; font-weight:700"></p>
@@ -262,13 +321,28 @@
   </div>
   <div id="status"></div>
   <p class="note" id="zipNote">書き出したZIPの中身（index.html、targets.mind、画像と動画／モデル）を、HTTPSで公開できる場所（GitHub Pagesなど）に置けば、そのままスマホで開いて使えます。このエディタのテストでカメラが使えない場合は、書き出してから開いて確認してください。</p>
-</section>
+</section></div>
+  </div>
+  <aside class="right">
+    <section class="previewCard">
+      <h2 class="sr">プレビュー</h2>
+      <div id="pvEmpty"><div class="pvIso" aria-hidden="true"><div class="pvPlate"></div><div class="pvBase"></div></div><p>素材を選ぶと、ここに見取り図が出ます。<br>ドラッグで移動、上の丸（↕）で高さが変えられます。</p></div>
+      
+  <div id="pvWrap" style="display:none">
+    <svg id="vpSvg" viewBox="0 0 460 330" style="display:block; width:100%; height:auto; touch-action:none; user-select:none; -webkit-user-select:none"></svg>
+    <div id="vpObj"></div>
+  </div>
+  <p class="note" id="pvNote" style="display:none">見取り図です。灰色の面が認識用画像で、ドラッグで移動、上の丸（↕）で高さが変えられます。</p>
 
+    </section>
+  </aside>
 </main>
-
+<div class="mobileBar">
+  <button class="act ghost proxy" data-proxy="testBtn" type="button">ARテスト</button>
+  <button class="act proxy" data-proxy="sendPhoneBtn" type="button">スマホへ送る</button>
+</div>
 <div id="testOverlay"><iframe id="testFrame" allow="camera; autoplay; fullscreen; gyroscope; accelerometer; xr-spatial-tracking"></iframe></div>
 <button id="testClose">テストを終わる</button>
-
 <script type="module">
 const $ = (s) => document.querySelector(s);
 
@@ -327,7 +401,7 @@ function refreshButtons() {
   const started = !!S.targetFile || objs.some((o, i) => objHas(o, i === cur));
   if (missing.length && started) {
     mn.style.display = 'block';
-    mn.textContent = 'オブジェクト' + missing.join('・') + 'にファイルが選ばれていません。②で選んでください（テスト・書き出しは全オブジェクトにファイルが必要です）。';
+    mn.textContent = 'オブジェクト' + missing.join('・') + 'にファイルが選ばれていません。ステップ1で選んでください（テスト・書き出しは全オブジェクトにファイルが必要です）。';
   } else mn.style.display = 'none';
   $('#planeSplatNote').style.display = (S.mode === 'plane' && S.objType === 'splat') ? 'block' : 'none';
   syncRotRows();
@@ -2538,5 +2612,40 @@ applyMode();
 updatePreview();
 </script>
 
+<script>
+(function(){
+  var TITLES={video:'動画の設定',image:'画像の設定',audio:'音声の設定',model:'3Dモデルの設定（タップ時の動作）',splat:'3DGSの設定',psd:'PSD展開の設定',anim:'アニメPNGの設定',youtube:'YouTubeの設定'};
+  function syncProxies(){document.querySelectorAll('.proxy').forEach(function(b){var t=document.getElementById(b.dataset.proxy);if(t&&b.disabled!==t.disabled)b.disabled=t.disabled;});}
+  document.querySelectorAll('.proxy').forEach(function(b){b.addEventListener('click',function(){var t=document.getElementById(b.dataset.proxy);if(t&&!t.disabled)t.click();});});
+  function syncType(){
+    var on=document.querySelector('#objTabs button.on');
+    var type=on?on.dataset.type:'video';
+    var title=document.getElementById('typePanelTitle');
+    if(title&&title.textContent!==(TITLES[type]||'種類ごとの設定'))title.textContent=TITLES[type]||'種類ごとの設定';
+    var panel=document.getElementById('typePanel');
+    if(panel){
+      var any=['splatOpts','animOpts','ytOpts','psdRow','behaviorBox'].some(function(id){var e=document.getElementById(id);return e&&e.style.display!=='none';});
+      var d=any?'block':'none'; if(panel.style.display!==d)panel.style.display=d;
+    }
+    var pv=document.getElementById('pvWrap'),empty=document.getElementById('pvEmpty');
+    if(pv&&empty){var ed=(pv.style.display==='none')?'block':'none'; if(empty.style.display!==ed)empty.style.display=ed;}
+    syncProxies();
+  }
+  new MutationObserver(syncType).observe(document.body,{attributes:true,subtree:true,attributeFilter:['style','class','disabled']});
+  syncType(); setInterval(syncType,800);
+  var mq=window.matchMedia('(max-width:860px)');
+  function setStep(n){
+    document.querySelectorAll('.steps button').forEach(function(b){b.classList.toggle('on',b.dataset.step===String(n));});
+    document.querySelectorAll('.stepPane').forEach(function(p){p.classList.toggle('mobileOff',mq.matches&&p.dataset.pane!==String(n));});
+  }
+  document.querySelectorAll('.steps button').forEach(function(b){b.addEventListener('click',function(){
+    setStep(b.dataset.step);
+    if(!mq.matches){var p=document.querySelector('[data-pane="'+b.dataset.step+'"]');if(p)p.scrollIntoView({behavior:'smooth',block:'start'});}
+    else window.scrollTo({top:0,behavior:'smooth'});
+  });});
+  mq.addEventListener?mq.addEventListener('change',function(){setStep(document.querySelector('.steps button.on').dataset.step);}):null;
+  setStep(1);
+})();
+</script>
 </body>
 </html>
